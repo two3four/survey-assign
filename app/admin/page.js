@@ -275,7 +275,7 @@ export default function Admin() {
   const [hidden, setHidden] = useState(new Set());
   const [tab, setTab] = useState('assign');
   const [historyPid, setHistoryPid] = useState(null);
-  // Quick filters: Unmapped = no staff assigned yet, Assigned = staff already assigned.
+  // Quick filters: Unmapped = Mouza mapping value "Unmapped", Assigned = staff already assigned.
   const [quick, setQuick] = useState({ unmapped: true, assigned: true });
 
   // Hidden columns are remembered in this browser until you show them again.
@@ -316,8 +316,12 @@ export default function Admin() {
     return [...new Set(records.map((r) => cellText(colByKey[key], r)))].sort((a, b) => a.localeCompare(b));
   }
 
+  // Blank or other mapping values are never hidden by the Unmapped checkbox.
+  const mappingKey = masterKeys.find((k) => /mouza\s*mapping/i.test(k));
+  const isMappingUnmapped = (r) => !!mappingKey && String(r[mappingKey] ?? '').trim().toLowerCase() === 'unmapped';
   const visible = records.filter((r) =>
-    (r.assignment?.AssignedTo ? quick.assigned : quick.unmapped) &&
+    (quick.assigned || !r.assignment?.AssignedTo) &&
+    (quick.unmapped || !isMappingUnmapped(r)) &&
     (!q || JSON.stringify(r).includes(q)) &&
     Object.entries(colSel).every(([k, set]) => set.has(cellText(colByKey[k], r)))
   );
