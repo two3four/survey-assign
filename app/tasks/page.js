@@ -222,7 +222,11 @@ export default function Tasks() {
     (view !== 'all' || status === 'all' || statusOf(r) === status) &&
     (!q || JSON.stringify(r).includes(q))
   );
-  const list = view === 'all' ? [...listFiltered].sort((a, b) => rank(a) - rank(b)) : listFiltered;
+  // Within each status group, surveys are sorted by mauza name, then Process ID.
+  const byMauza = (a, b) =>
+    String(a['Mauza Name'] || '').localeCompare(String(b['Mauza Name'] || ''), 'ur') ||
+    String(a['Process ID']).localeCompare(String(b['Process ID']));
+  const list = view === 'all' ? [...listFiltered].sort((a, b) => rank(a) - rank(b) || byMauza(a, b)) : listFiltered;
   const openRec = openPid ? all.find((r) => String(r['Process ID']) === openPid) : null;
   const filtersOn = !!(mauza || q || status !== 'all');
 
