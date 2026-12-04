@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 import { currentUser } from '@/lib/auth';
-import { getAssignments, upsertAssignment } from '@/lib/sheets';
+import { getAssignments, upsertAssignment, getSubmissions, addSubmission } from '@/lib/sheets';
 
 const REQUIRED_SHOTS = 3;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -47,11 +47,17 @@ export async function POST(req) {
 
   const note = String(fd.get('note') || '').trim().slice(0, 500);
   const resubmits = a.Status === 'Submitted' ? Number(a.Resubmits || 0) + 1 : Number(a.Resubmits || 0);
+  const submittedAt = new Date().toISOString();
+  const round = (await getSubmissions()).filter((s) => String(s.ProcessID) === pid).length + 1;
+  await addSubmission({
+    ProcessID: pid, Round: String(round), Username: me.username, SubmittedAt: submittedAt,
+    Attachments: urls.join('\n'), Note: note, Decision: '', ReviewNote: '', ReviewedAt: '',
+  });
   await upsertAssignment(pid, {
     Status: 'Submitted',
     Geometry: '',
     Attachments: urls.join('\n'),
-    SubmittedAt: new Date().toISOString(),
+    SubmittedAt: submittedAt,
     ReviewNote: '',
     Resubmits: String(resubmits),
     SubmitNote: note,

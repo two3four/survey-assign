@@ -128,7 +128,8 @@ function RecordCard({ rec, onSaved }) {
   const waitingReview = st === 'Submitted' && resubmits >= 1;
   const canUpload = !approved && !waitingReview;
   const canSubmit = !busy && canUpload && files.length === REQUIRED_SHOTS;
-  const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && k !== 'assignment' && k !== 'comments');
+  const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && !['assignment', 'comments', 'history'].includes(k));
+  const history = rec.history || [];
   const prevFiles = (a.Attachments || '').split('\n').filter(Boolean);
   const comments = rec.comments || [];
 
@@ -205,6 +206,25 @@ function RecordCard({ rec, onSaved }) {
         <p style={{ fontSize: 14, background: '#f8fafc', padding: 8, borderRadius: 6 }}>
           <b>Your note with this submission:</b> <span dir="auto">{a.SubmitNote}</span>
         </p>
+      )}
+
+      {history.length > 0 && (
+        <details style={{ margin: '8px 0' }}>
+          <summary>History ({history.length} submission{history.length > 1 ? 's' : ''})</summary>
+          {history.slice().reverse().map((s) => (
+            <div key={s._row} style={{ fontSize: 14, padding: '8px 0', borderBottom: '1px solid #eaecf0' }}>
+              <b>Round {s.Round}</b> · {new Date(s.SubmittedAt).toLocaleString('en-GB', { timeZone: 'Asia/Karachi' })}{' '}
+              <span className={`pill ${s.Decision || ''}`}>{s.Decision || 'Waiting review'}</span>
+              {s.Note && <div dir="auto">Your note: {s.Note}</div>}
+              {s.ReviewNote && <div dir="auto" className="err">Reject reason: {s.ReviewNote}</div>}
+              <div>
+                {(s.Attachments || '').split('\n').filter(Boolean).map((u, i) => (
+                  <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>Shot {i + 1}</a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </details>
       )}
 
       {prevFiles.length > 0 && (

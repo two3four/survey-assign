@@ -2,25 +2,44 @@
 import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
 import * as XLSX from 'xlsx';
+import { norm } from '@/lib/normalize';
+
+const HIDE_KEY = 'admin.hiddenCols.v1';
 
 const panelStyle = {
-  position: 'absolute', top: '100%', left: 0, zIndex: 20, background: '#fff', color: '#1d2430',
+  position: 'absolute', zIndex: 20, background: '#fff', color: '#1d2430',
   border: '1px solid #c5ccd6', borderRadius: 6, padding: 8, minWidth: 240, maxHeight: 340,
   overflow: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,.15)', fontWeight: 'normal',
   textAlign: 'left', whiteSpace: 'normal',
 };
+
+const fmt = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Karachi' }) : '');
+const screenshots = (r) => (r.assignment?.Attachments || '').split('\n').filter(Boolean);
+
+// Workflow columns, filterable and hideable like the master sheet columns.
+const WORKFLOW_COLS = [
+  { key: 'Assigned to', get: (r) => r.assignment?.AssignedTo || '' },
+  { key: 'Workflow status', get: (r) => (r.assignment ? r.assignment.Status || 'Assigned' : 'Unassigned') },
+  { key: 'Resubmits', get: (r) => (r.assignment ? String(Number(r.assignment.Resubmits || 0)) : '') },
+  { key: 'Assigned at', get: (r) => fmt(r.assignment?.AssignedAt) },
+  { key: 'Submitted at', get: (r) => fmt(r.assignment?.SubmittedAt) },
+  { key: 'Reviewed at', get: (r) => fmt(r.assignment?.ReviewedAt) },
+  { key: 'Submissions', get: (r) => String((r.history || []).length) },
+  { key: 'Staff note', get: (r) => r.assignment?.SubmitNote || '' },
+  { key: 'Review note', get: (r) => r.assignment?.ReviewNote || '' },
+  { key: 'Staff comments', get: (r) => (r.comments || []).map((c) => `${c.Username}: ${c.Text}`).join(' | ') },
+  { key: 'Screenshot links', get: (r) => screenshots(r).join(' | ') },
+];
+
+const WRAP = ['Combined Details', 'Khasra Number', 'Staff note', 'Review note', 'Staff comments', 'Screenshot links'];
+const stickyClass = (key) => (key === 'Sr #' ? 's2' : key === 'Process ID' ? 's3' : '');
 
 function FilterPanel({ pos, values, selected, onToggle, onSelectAll, onSelectNone, onClose }) {
   const [search, setSearch] = useState('');
   const shown = values.filter((v) => (v === '' ? '(blank)' : v).toLowerCase().includes(search.toLowerCase()));
   return (
     <div style={{ ...panelStyle, position: 'fixed', top: pos.top, left: pos.left, maxHeight: pos.maxH }} onClick={(e) => e.stopPropagation()}>
-      <input
-        style={{ width: '100%', marginTop: 0, marginBottom: 6, padding: 4 }}
-        placeholder="Search values"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <input style={{ width: '100%', marginTop: 0, marginBottom: 6, padding: 4 }} placeholder="Search values" value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="row" style={{ marginBottom: 6 }}>
         <button className="ghost small" onClick={onSelectAll}>Select all</button>
         <button className="ghost small" onClick={onSelectNone}>None</button>
@@ -28,12 +47,7 @@ function FilterPanel({ pos, values, selected, onToggle, onSelectAll, onSelectNon
       </div>
       {shown.map((v) => (
         <label key={v || '__blank'} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '3px 0', fontWeight: 'normal' }}>
-          <input
-            type="checkbox"
-            style={{ width: 'auto', margin: 0 }}
-            checked={!selected || selected.has(v)}
-            onChange={() => onToggle(v)}
-          />
+          <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={!selected || selected.has(v)} onChange={() => onToggle(v)} />
           <span>{v === '' ? '(blank)' : v}</span>
         </label>
       ))}
@@ -42,64 +56,62 @@ function FilterPanel({ pos, values, selected, onToggle, onSelectAll, onSelectNon
   );
 }
 
-function ReviewPanel({ records, onAction }) {
-  const items = records.filter((r) => r.assignment?.Status === 'Submitted');
-  if (!items.length) {
-    return <div className="card"><p>No submissions waiting for review.</p></div>;
-  }
+function ColumnsPanel({ pos, cols, hidden, onToggle, onShowAll, onClose }) {
+  const [q, setQ] = useState('');
+  const shown = cols.filter((c) => c.key.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div>
-      {items.map((r) => {
-        const a = r.assignment;
-        const pid = String(r['Process ID']);
-        const shots = (a.Attachments || '').split('\n').filter(Boolean);
-        return (
-          <div className="card" key={pid}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: 22, fontWeight: 'bold' }}>{r['Mauza Name']}</div>
-                <div>Process ID: <strong>{pid}</strong> · {r['Owner Name']} · {r['Owner Mobile NO']}</div>
-                <div style={{ fontSize: 13, color: '#667085' }}>
-                  Staff: {a.AssignedTo} · Submitted: {a.SubmittedAt ? new Date(a.SubmittedAt).toLocaleString() : '—'}
-                </div>
+    <div style={{ ...panelStyle, position: 'fixed', top: pos.top, left: pos.left, maxHeight: pos.maxH }} onClick={(e) => e.stopPropagation()}>
+      <input style={{ width: '100%', marginTop: 0, marginBottom: 6, padding: 4 }} placeholder="Search columns" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="row" style={{ marginBottom: 6 }}>
+        <button className="ghost small" onClick={onShowAll}>Show all</button>
+        <button className="small" onClick={onClose}>Done</button>
+      </div>
+      {shown.map((c) => (
+        <label key={c.key} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '3px 0', fontWeight: 'normal' }}>
+          <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={!hidden.has(c.key)} onChange={() => onToggle(c.key)} />
+          <span>{c.key}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function HistoryModal({ rec, onClose }) {
+  const hist = rec.history || [];
+  return (
+    <>
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', zIndex: 50 }} onClick={onClose} />
+      <div style={{ position: 'fixed', top: '4vh', left: '50%', transform: 'translateX(-50%)', width: 'min(760px, 94vw)', maxHeight: '92vh', overflow: 'auto', background: '#fff', borderRadius: 10, padding: 16, zIndex: 51, boxShadow: '0 10px 30px rgba(0,0,0,.25)' }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <strong>History · {rec['Mauza Name']} · {rec['Process ID']}</strong>
+          <button className="ghost small" onClick={onClose}>Close</button>
+        </div>
+        <p style={{ fontSize: 13, color: '#667085' }}>{rec['Owner Name']} · {rec['Owner Mobile NO']} · Staff: {rec.assignment?.AssignedTo || '—'}</p>
+        {hist.length === 0 && <p>No submissions yet.</p>}
+        {hist.slice().reverse().map((s) => {
+          const shots = (s.Attachments || '').split('\n').filter(Boolean);
+          const cls = s.Decision === 'Approved' ? 'Approved' : s.Decision === 'Rejected' ? 'Rejected' : 'Submitted';
+          return (
+            <div key={s._row} className="card" style={{ border: '1px solid #eaecf0', boxShadow: 'none' }}>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <strong>Round {s.Round}</strong>
+                <span className={`pill ${cls}`}>{s.Decision || 'Waiting review'}</span>
               </div>
-              <div className="row">
-                {Number(a.Resubmits || 0) > 0 && <span className="pill">Resubmitted</span>}
-                <span className="pill Submitted">Submitted</span>
-              </div>
-            </div>
-            <div className="row" style={{ margin: '12px 0' }}>
-              {shots.map((u, i) => (
-                <a key={u} href={u} target="_blank" rel="noreferrer">
-                  <img src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
-                </a>
-              ))}
-            </div>
-            {a.SubmitNote && (
-              <div style={{ margin: '8px 0', padding: 8, background: '#fff7e6', borderRadius: 6 }}>
-                <strong style={{ fontSize: 13 }}>Staff note with this submission</strong>
-                <div dir="auto" style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{a.SubmitNote}</div>
-              </div>
-            )}
-            {(r.comments || []).length > 0 && (
-              <div style={{ margin: '8px 0', padding: 8, background: '#f8fafc', borderRadius: 6 }}>
-                <strong style={{ fontSize: 13 }}>Staff comments</strong>
-                {r.comments.map((c) => (
-                  <div key={c._row} style={{ fontSize: 14, marginTop: 4 }}>
-                    <b>{c.Username}</b> <span style={{ fontSize: 12, color: '#667085' }}>{new Date(c.At).toLocaleString()}</span>
-                    <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
-                  </div>
+              <div style={{ fontSize: 13 }}>By {s.Username} · submitted {fmt(s.SubmittedAt)}{s.ReviewedAt ? ` · reviewed ${fmt(s.ReviewedAt)}` : ''}</div>
+              {s.Note && <div dir="auto" style={{ fontSize: 14, marginTop: 4 }}><b>Staff note:</b> {s.Note}</div>}
+              {s.ReviewNote && <div dir="auto" style={{ fontSize: 14, color: '#b42318' }}><b>Reject reason:</b> {s.ReviewNote}</div>}
+              <div className="row" style={{ marginTop: 6 }}>
+                {shots.map((u, i) => (
+                  <a key={u} href={u} target="_blank" rel="noreferrer">
+                    <img src={u} alt={`Round ${s.Round} shot ${i + 1}`} style={{ height: 120, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                  </a>
                 ))}
               </div>
-            )}
-            <div className="row">
-              <button onClick={() => onAction(pid, 'approve')}>Approve</button>
-              <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
             </div>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -131,9 +143,7 @@ function Dashboard() {
 
   return (
     <div>
-      <p style={{ fontSize: 13, color: '#667085' }}>
-        Today: {d.today} (Karachi time). Reload the page for the latest numbers.
-      </p>
+      <p style={{ fontSize: 13, color: '#667085' }}>Today: {d.today} (Karachi time). Reload the page for the latest numbers.</p>
       <div className="row" style={{ alignItems: 'stretch' }}>
         <StatCard label="Assigned today" value={d.assignedToday} />
         <StatCard label="Submitted today" value={d.submittedToday} />
@@ -168,33 +178,81 @@ function Dashboard() {
         <table style={{ marginTop: 8 }}>
           <thead>
             <tr>
-              <th>Staff</th>
-              <th>Assigned today</th>
-              <th>Submitted today</th>
-              <th>Total assigned</th>
-              <th>In progress</th>
-              <th>Waiting review</th>
-              <th>Approved</th>
-              <th>Rejected</th>
+              <th>Staff</th><th>Assigned today</th><th>Submitted today</th><th>Total assigned</th>
+              <th>In progress</th><th>Waiting review</th><th>Approved</th><th>Rejected</th>
             </tr>
           </thead>
           <tbody>
             {d.perStaff.map((x) => (
               <tr key={x.username}>
-                <td>{x.username}</td>
-                <td>{x.assignedToday}</td>
-                <td>{x.submittedToday}</td>
-                <td>{x.total}</td>
-                <td>{x.Assigned}</td>
-                <td>{x.Submitted}</td>
-                <td>{x.Approved}</td>
-                <td>{x.Rejected}</td>
+                <td>{x.username}</td><td>{x.assignedToday}</td><td>{x.submittedToday}</td><td>{x.total}</td>
+                <td>{x.Assigned}</td><td>{x.Submitted}</td><td>{x.Approved}</td><td>{x.Rejected}</td>
               </tr>
             ))}
             {d.perStaff.length === 0 && <tr><td colSpan={8}>No staff accounts yet.</td></tr>}
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function ReviewPanel({ records, onAction, onHistory }) {
+  const items = records.filter((r) => r.assignment?.Status === 'Submitted');
+  if (!items.length) return <div className="card"><p>No submissions waiting for review.</p></div>;
+  return (
+    <div>
+      {items.map((r) => {
+        const a = r.assignment;
+        const pid = String(r['Process ID']);
+        const shots = screenshots(r);
+        return (
+          <div className="card" key={pid}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <div style={{ fontSize: 22, fontWeight: 'bold' }}>{r['Mauza Name']}</div>
+                <div>Process ID: <strong>{pid}</strong> · {r['Owner Name']} · {r['Owner Mobile NO']}</div>
+                <div style={{ fontSize: 13, color: '#667085' }}>
+                  Staff: {a.AssignedTo} · Submitted: {fmt(a.SubmittedAt)} · Round {(r.history || []).length}
+                </div>
+              </div>
+              <div className="row">
+                {Number(a.Resubmits || 0) > 0 && <span className="pill">Resubmitted</span>}
+                <span className="pill Submitted">Submitted</span>
+              </div>
+            </div>
+            <div className="row" style={{ margin: '12px 0' }}>
+              {shots.map((u, i) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer">
+                  <img src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                </a>
+              ))}
+            </div>
+            {a.SubmitNote && (
+              <div style={{ margin: '8px 0', padding: 8, background: '#fff7e6', borderRadius: 6 }}>
+                <strong style={{ fontSize: 13 }}>Staff note with this submission</strong>
+                <div dir="auto" style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{a.SubmitNote}</div>
+              </div>
+            )}
+            {(r.comments || []).length > 0 && (
+              <div style={{ margin: '8px 0', padding: 8, background: '#f8fafc', borderRadius: 6 }}>
+                <strong style={{ fontSize: 13 }}>Staff comments</strong>
+                {r.comments.map((c) => (
+                  <div key={c._row} style={{ fontSize: 14, marginTop: 4 }}>
+                    <b>{c.Username}</b> <span style={{ fontSize: 12, color: '#667085' }}>{fmt(c.At)}</span>
+                    <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="row">
+              <button className="ghost" onClick={() => onHistory(pid)}>History ({(r.history || []).length})</button>
+              <button onClick={() => onAction(pid, 'approve')}>Approve</button>
+              <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -209,10 +267,26 @@ export default function Admin() {
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
   const [accMsg, setAccMsg] = useState('');
-  const [colSel, setColSel] = useState({}); // column -> Set of selected values (absent = no filter)
+  const [colSel, setColSel] = useState({});
   const [openCol, setOpenCol] = useState(null);
-  const [tab, setTab] = useState('assign');
   const [pos, setPos] = useState({ top: 0, left: 0, maxH: 300 });
+  const [showCols, setShowCols] = useState(false);
+  const [colsPos, setColsPos] = useState({ top: 0, left: 0, maxH: 300 });
+  const [hidden, setHidden] = useState(new Set());
+  const [tab, setTab] = useState('assign');
+  const [historyPid, setHistoryPid] = useState(null);
+
+  // Hidden columns are remembered in this browser until you show them again.
+  useEffect(() => {
+    try {
+      setHidden(new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')));
+    } catch {}
+  }, []);
+
+  function saveHidden(next) {
+    setHidden(next);
+    try { localStorage.setItem(HIDE_KEY, JSON.stringify([...next])); } catch {}
+  }
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/records?status=${scope}`);
@@ -225,45 +299,60 @@ export default function Admin() {
   useEffect(() => { load(); }, [load]);
 
   const records = data?.records || [];
-  const cols = records[0] ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && k !== 'assignment' && k !== 'comments') : [];
+  const masterKeys = records[0]
+    ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && !['assignment', 'comments', 'history'].includes(k))
+    : [];
+  const allCols = [...masterKeys.map((k) => ({ key: k, get: (r) => r[k] })), ...WORKFLOW_COLS];
+  const colByKey = Object.fromEntries(allCols.map((c) => [c.key, c]));
+  const shownCols = allCols.filter((c) => !hidden.has(c.key));
+  const cellText = (c, r) => {
+    const v = c.get(r);
+    return v == null ? '' : String(v);
+  };
 
-  function valuesFor(c) {
-    return [...new Set(records.map((r) => String(r[c] ?? '')))].sort((a, b) => a.localeCompare(b));
+  function valuesFor(key) {
+    return [...new Set(records.map((r) => cellText(colByKey[key], r)))].sort((a, b) => a.localeCompare(b));
   }
 
   const visible = records.filter((r) =>
     (!q || JSON.stringify(r).includes(q)) &&
-    Object.entries(colSel).every(([c, set]) => set.has(String(r[c] ?? '')))
+    Object.entries(colSel).every(([k, set]) => set.has(cellText(colByKey[k], r)))
   );
+  const activeFilters = Object.keys(colSel).length;
+  const submittedCount = records.filter((r) => r.assignment?.Status === 'Submitted').length;
+  const historyRec = historyPid ? records.find((r) => String(r['Process ID']) === historyPid) : null;
 
-  function toggleValue(c, v) {
-    const all = valuesFor(c);
-    const cur = colSel[c] ? new Set(colSel[c]) : new Set(all);
+  function openFilter(key, el) {
+    if (openCol === key) { setOpenCol(null); return; }
+    const r = el.getBoundingClientRect();
+    setPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 260)), maxH: Math.max(160, window.innerHeight - r.bottom - 16) });
+    setOpenCol(key);
+  }
+
+  function openColumns(el) {
+    const r = el.getBoundingClientRect();
+    setColsPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 260)), maxH: Math.max(160, window.innerHeight - r.bottom - 16) });
+    setShowCols(true);
+  }
+
+  function toggleValue(key, v) {
+    const all = valuesFor(key);
+    const cur = colSel[key] ? new Set(colSel[key]) : new Set(all);
     if (cur.has(v)) cur.delete(v); else cur.add(v);
     setColSel((prev) => {
       const next = { ...prev };
-      if (all.every((x) => cur.has(x))) delete next[c]; else next[c] = cur;
+      if (all.every((x) => cur.has(x))) delete next[key]; else next[key] = cur;
       return next;
     });
   }
 
-  function selectAll(c) {
-    setColSel((prev) => { const n = { ...prev }; delete n[c]; return n; });
-  }
+  function selectAll(key) { setColSel((prev) => { const n = { ...prev }; delete n[key]; return n; }); }
+  function selectNone(key) { setColSel((prev) => ({ ...prev, [key]: new Set() })); }
 
-  function selectNone(c) {
-    setColSel((prev) => ({ ...prev, [c]: new Set() }));
-  }
-
-  function openFilter(c, el) {
-    if (openCol === c) { setOpenCol(null); return; }
-    const r = el.getBoundingClientRect();
-    setPos({
-      top: r.bottom + 4,
-      left: Math.max(8, Math.min(r.left, window.innerWidth - 260)),
-      maxH: Math.max(160, window.innerHeight - r.bottom - 16),
-    });
-    setOpenCol(c);
+  function toggleHidden(key) {
+    const next = new Set(hidden);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    saveHidden(next);
   }
 
   function toggleRow(pid) {
@@ -311,23 +400,8 @@ export default function Admin() {
     load();
   }
 
-  const activeFilters = Object.keys(colSel).length;
-  const stickyClass = (c) => (c === 'Sr #' ? 's2' : c === 'Process ID' ? 's3' : '');
-  const submittedCount = records.filter((r) => r.assignment?.Status === 'Submitted').length;
-
   function exportExcel() {
-    const rows = visible.map((r) => {
-      const o = {};
-      cols.forEach((c) => (o[c] = r[c]));
-      const a = r.assignment || {};
-      o['Assigned To'] = a.AssignedTo || '';
-      o['Workflow Status'] = a.Status || 'Unassigned';
-      o['Submitted At'] = a.SubmittedAt || '';
-      o['Review Note'] = a.ReviewNote || '';
-      o['Attachments'] = (a.Attachments || '').split('\n').filter(Boolean).join(' | ');
-      o['Geometry'] = a.Geometry || '';
-      return o;
-    });
+    const rows = visible.map((r) => Object.fromEntries(shownCols.map((c) => [c.key, cellText(c, r)])));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Survey assignments');
@@ -341,122 +415,139 @@ export default function Admin() {
         <button className={tab === 'review' ? '' : 'ghost'} onClick={() => { setTab('review'); load(); }}>
           Review submissions ({submittedCount})
         </button>
-        <button className={tab === 'dashboard' ? '' : 'ghost'} onClick={() => { setTab('dashboard'); load(); }}>
-          Dashboard
-        </button>
+        <button className={tab === 'dashboard' ? '' : 'ghost'} onClick={() => { setTab('dashboard'); load(); }}>Dashboard</button>
       </div>
 
       {tab === 'review' ? (
-        <ReviewPanel records={records} onAction={review} />
+        <ReviewPanel records={records} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />
       ) : tab === 'dashboard' ? (
         <Dashboard />
       ) : (
-      <>
-      <div className="card row">
-        <select style={{ width: 'auto' }} value={scope} onChange={(e) => setScope(e.target.value)}>
-          <option value="pending">Pending (Status Name filter)</option>
-          <option value="all">All rows</option>
-        </select>
-        <input style={{ width: 260 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="ghost small" onClick={() => setColSel({})} disabled={!activeFilters}>Clear column filters</button>
-        <button className="ghost small" onClick={load}>Refresh</button>
-        <button className="small" onClick={exportExcel} disabled={!visible.length}>Download Excel ({visible.length})</button>
-        <span>{visible.length} row(s){activeFilters ? ` · ${activeFilters} column filter(s) on` : ''}</span>
-        <span style={{ marginLeft: 'auto' }} />
-        <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
-          {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-        <button disabled={!sel.size || !staffPick} onClick={assign}>Assign selected ({sel.size})</button>
-      </div>
-      {msg && <p className="ok">{msg}</p>}
-
-      <div className="card">
-        <strong>Staff accounts</strong>
-        <p style={{ fontSize: 13 }}>Current staff: {(data?.staff || []).join(', ') || 'none yet'}</p>
-        <form className="row" onSubmit={createAccount}>
-          <input style={{ width: 200 }} placeholder="Username" value={newUser} onChange={(e) => setNewUser(e.target.value)} />
-          <input style={{ width: 200 }} type="password" placeholder="Password (min 6)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-          <button type="submit" disabled={!newUser || !newPass}>Create staff account</button>
-        </form>
-        {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}
-      </div>
-
-      {openCol && (
         <>
-          <div style={{ position: 'fixed', inset: 0, zIndex: 19 }} onClick={() => setOpenCol(null)} />
-          <FilterPanel
-            pos={pos}
-            values={valuesFor(openCol)}
-            selected={colSel[openCol] || null}
-            onToggle={(v) => toggleValue(openCol, v)}
-            onSelectAll={() => selectAll(openCol)}
-            onSelectNone={() => selectNone(openCol)}
-            onClose={() => setOpenCol(null)}
-          />
+          <div className="card row">
+            <select style={{ width: 'auto' }} value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="all">All rows</option>
+              <option value="pending">Pending only (Status Name)</option>
+            </select>
+            <input style={{ width: 220 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="ghost small" onClick={(e) => openColumns(e.currentTarget)}>
+              Columns ({shownCols.length}/{allCols.length})
+            </button>
+            <button className="ghost small" onClick={() => setColSel({})} disabled={!activeFilters}>Clear filters</button>
+            <button className="ghost small" onClick={load}>Refresh</button>
+            <button className="small" onClick={exportExcel} disabled={!visible.length}>Download Excel ({visible.length})</button>
+            <span>{visible.length} row(s){activeFilters ? ` · ${activeFilters} filter(s)` : ''}</span>
+            <span style={{ marginLeft: 'auto' }} />
+            <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
+              {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <button disabled={!sel.size || !staffPick} onClick={assign}>Assign selected ({sel.size})</button>
+          </div>
+          {msg && <p className="ok">{msg}</p>}
+
+          <div className="card">
+            <strong>Staff accounts</strong>
+            <p style={{ fontSize: 13 }}>Current staff: {(data?.staff || []).join(', ') || 'none yet'}</p>
+            <form className="row" onSubmit={createAccount}>
+              <input style={{ width: 200 }} placeholder="Username" value={newUser} onChange={(e) => setNewUser(e.target.value)} />
+              <input style={{ width: 200 }} type="password" placeholder="Password (min 6)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+              <button type="submit" disabled={!newUser || !newPass}>Create staff account</button>
+            </form>
+            {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}
+          </div>
+
+          <div className="card" style={{ padding: 8 }}>
+            {data === null ? <p>Loading…</p> : (
+              <div className="sheet">
+                <table>
+                  <thead>
+                    <tr>
+                      <th className="s1"></th>
+                      {shownCols.map((c) => (
+                        <th key={c.key} className={stickyClass(c.key)}>
+                          <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                            <span>{c.key}</span>
+                            <button
+                              className="small ghost"
+                              style={colSel[c.key] ? { background: '#1d4e89', color: '#fff' } : {}}
+                              onClick={(e) => { e.stopPropagation(); openFilter(c.key, e.currentTarget); }}
+                              title="Filter"
+                            >▾</button>
+                          </div>
+                        </th>
+                      ))}
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((r) => {
+                      const pid = String(r['Process ID']);
+                      const a = r.assignment;
+                      return (
+                        <tr key={pid}>
+                          <td className="s1">
+                            <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={a?.Status === 'Approved'} />
+                          </td>
+                          {shownCols.map((c) => (
+                            <td key={c.key} className={[stickyClass(c.key), WRAP.includes(c.key) ? 'wrap-cell' : ''].join(' ')}>
+                              {cellText(c, r)}
+                            </td>
+                          ))}
+                          <td>
+                            <div className="row" style={{ flexWrap: 'nowrap' }}>
+                              <button className="small ghost" onClick={() => setHistoryPid(pid)}>History ({(r.history || []).length})</button>
+                              {a?.Status === 'Submitted' && (
+                                <>
+                                  <button className="small" onClick={() => review(pid, 'approve')}>Approve</button>
+                                  <button className="small danger" onClick={() => review(pid, 'reject')}>Reject</button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="sheet-footer">
+              Showing {visible.length} of {records.length} rows · {shownCols.length} of {allCols.length} columns shown. Hidden columns stay hidden until you show them again.
+            </div>
+          </div>
+
+          {openCol && (
+            <>
+              <div style={{ position: 'fixed', inset: 0, zIndex: 19 }} onClick={() => setOpenCol(null)} />
+              <FilterPanel
+                pos={pos}
+                values={valuesFor(openCol)}
+                selected={colSel[openCol] || null}
+                onToggle={(v) => toggleValue(openCol, v)}
+                onSelectAll={() => selectAll(openCol)}
+                onSelectNone={() => selectNone(openCol)}
+                onClose={() => setOpenCol(null)}
+              />
+            </>
+          )}
+
+          {showCols && (
+            <>
+              <div style={{ position: 'fixed', inset: 0, zIndex: 19 }} onClick={() => setShowCols(false)} />
+              <ColumnsPanel
+                pos={colsPos}
+                cols={allCols}
+                hidden={hidden}
+                onToggle={toggleHidden}
+                onShowAll={() => saveHidden(new Set())}
+                onClose={() => setShowCols(false)}
+              />
+            </>
+          )}
         </>
       )}
 
-      <div className="card" style={{ padding: 8 }}>
-        {data === null ? <p>Loading…</p> : (
-          <div className="sheet"><table>
-            <thead>
-              <tr>
-                <th className="s1"></th>
-                {cols.map((c) => (
-                  <th key={c} className={stickyClass(c)}>
-                    <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-                      <span>{c}</span>
-                      <button
-                        className="small ghost"
-                        style={colSel[c] ? { background: '#1d4e89', color: '#fff' } : {}}
-                        onClick={(e) => openFilter(c, e.currentTarget)}
-                        title="Filter"
-                      >▾</button>
-                    </div>
-                  </th>
-                ))}
-                <th>Assigned to</th>
-                <th>Workflow</th>
-                <th>Files</th>
-                <th>Geometry</th>
-                <th>Review</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((r) => {
-                const pid = String(r['Process ID']);
-                const a = r.assignment;
-                const files = (a?.Attachments || '').split('\n').filter(Boolean);
-                return (
-                  <tr key={pid}>
-                    <td className="s1"><input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={a?.Status === 'Approved'} /></td>
-                    {cols.map((c) => (
-                      <td key={c} className={[stickyClass(c), c === 'Combined Details' || c === 'Khasra Number' ? 'wrap-cell' : ''].join(' ')}>{r[c]}</td>
-                    ))}
-                    <td>{a?.AssignedTo || '—'}</td>
-                    <td>{a ? <span className={`pill ${a.Status}`}>{a.Status}</span> : <span className="pill">Unassigned</span>}{a?.ReviewNote && <div>Note: {a.ReviewNote}</div>}</td>
-                    <td>{files.map((u, i) => <div key={u}><a href={u} target="_blank" rel="noreferrer">File {i + 1}</a></div>)}</td>
-                    <td className="wrap-cell">{a?.Geometry ? `${a.Geometry.split(';').length} pts` : '—'}</td>
-                    <td>
-                      {a?.Status === 'Submitted' && (
-                        <div className="row">
-                          <button className="small" onClick={() => review(pid, 'approve')}>Approve</button>
-                          <button className="small danger" onClick={() => review(pid, 'reject')}>Reject</button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table></div>
-        )}
-        <div className="sheet-footer">
-          Showing {visible.length} of {records.length} rows · {cols.length} master columns · scroll up, down or sideways. Shaded first columns stay in place.
-        </div>
-      </div>
-      </>
-      )}
+      {historyRec && <HistoryModal rec={historyRec} onClose={() => setHistoryPid(null)} />}
     </Shell>
   );
 }

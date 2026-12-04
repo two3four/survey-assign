@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
-import { getMaster, getAssignments, getComments } from '@/lib/sheets';
+import { getMaster, getAssignments, getComments, getSubmissions } from '@/lib/sheets';
 import { norm } from '@/lib/normalize';
 import { PENDING_STATUS } from '@/lib/config';
 import { listStaffUsernames } from '@/lib/users';
@@ -12,9 +12,17 @@ export async function GET(req) {
   if (!me) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
   const scope = new URL(req.url).searchParams.get('status') || 'pending';
-  const [master, assigns, staff, comments] = await Promise.all([
-    getMaster(), getAssignments(), listStaffUsernames(), getComments(),
+  const [master, assigns, staff, comments, subs] = await Promise.all([
+    getMaster(), getAssignments(), listStaffUsernames(), getComments(), getSubmissions(),
   ]);
+  const historyById = new Map();
+  subs
+    .sort((a, b) => Number(a.Round) - Number(b.Round))
+    .forEach((s) => {
+      const list = historyById.get(s.ProcessID) || [];
+      list.push(s);
+      historyById.set(s.ProcessID, list);
+    });
   const byId = new Map(assigns.map((a) => [String(a.ProcessID), a]));
   const commentsById = new Map();
   comments
@@ -27,7 +35,12 @@ export async function GET(req) {
 
   let rows = master.map((r) => {
     const pid = String(r['Process ID']);
-    return { ...r, assignment: byId.get(pid) || null, comments: commentsById.get(pid) || [] };
+    return {
+      ...r,
+      assignment: byId.get(pid) || null,
+      comments: commentsById.get(pid) || [],
+      history: historyById.get(pid) || [],
+    };
   });
 
   if (me.role !== 'admin') {

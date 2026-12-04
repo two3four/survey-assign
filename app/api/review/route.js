@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
-import { upsertAssignment } from '@/lib/sheets';
+import { upsertAssignment, decideLatest } from '@/lib/sheets';
 
 // Admin only: { processId, action: "approve" | "reject", note }
 export async function POST(req) {
@@ -11,10 +11,14 @@ export async function POST(req) {
   if (!processId || !['approve', 'reject'].includes(action)) {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 });
   }
+  const reviewedAt = new Date().toISOString();
+  const reviewNote = action === 'reject' ? String(note || '') : '';
+  const decision = action === 'approve' ? 'Approved' : 'Rejected';
+  await decideLatest(processId, { Decision: decision, ReviewNote: reviewNote, ReviewedAt: reviewedAt });
   await upsertAssignment(processId, {
-    Status: action === 'approve' ? 'Approved' : 'Rejected',
-    ReviewNote: action === 'reject' ? String(note || '') : '',
-    ReviewedAt: new Date().toISOString(),
+    Status: decision,
+    ReviewNote: reviewNote,
+    ReviewedAt: reviewedAt,
   });
   return NextResponse.json({ ok: true });
 }
