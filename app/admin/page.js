@@ -1,5 +1,11 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+
+const LocationMap = dynamic(() => import('@/components/LocationMap'), {
+  ssr: false,
+  loading: () => <p className="muted">Loading map…</p>,
+});
 import Shell from '@/components/Shell';
 import { norm } from '@/lib/normalize';
 
@@ -286,6 +292,52 @@ function Legend({ slices, total }) {
 }
 
 const PALETTE = ['#1d4e89', '#2e90fa', '#14b8a6', '#f79009', '#12b76a', '#7a5af8', '#f04438', '#667085'];
+
+function LiveMap() {
+  const [locs, setLocs] = useState(null);
+  const [err, setErr] = useState('');
+
+  const load = useCallback(async () => {
+    const r = await fetch('/api/location');
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setErr(d.error || 'Could not load locations'); return; }
+    setErr('');
+    setLocs(d.locations);
+  }, []);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const minutesAgo = (at) => Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60000));
+
+  return (
+    <div className="card">
+      <div className="row between">
+        <strong>Live map</strong>
+        <span className="muted">Updates every 30 seconds</span>
+      </div>
+      {err && <p className="err">{err}</p>}
+      <div style={{ marginTop: 10 }}>
+        <LocationMap points={locs || []} />
+      </div>
+      <div style={{ marginTop: 10 }}>
+        {(locs || []).map((p) => {
+          const m = minutesAgo(p.At);
+          return (
+            <div key={p.Username} className="row between nowrap" style={{ borderBottom: '1px solid #eaecf0', padding: '8px 0' }}>
+              <b>{p.Username}</b>
+              <span className="muted">{m <= 10 ? '🟢 Live' : `Last seen ${m} min ago`} · ±{Math.round(Number(p.Accuracy) || 0)} m</span>
+            </div>
+          );
+        })}
+        {locs && !locs.length && <p className="muted">No staff location yet. Staff see a prompt when they open the app.</p>}
+      </div>
+    </div>
+  );
+}
 
 function Dashboard() {
   const [d, setD] = useState(null);
@@ -666,11 +718,13 @@ export default function Admin() {
           Review{submittedCount ? <span className="badge">{submittedCount}</span> : null}
         </button>
         <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => setTab('dashboard')}>Dashboard</button>
+        <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>Live map</button>
         <button className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff</button>
       </nav>
 
       {tab === 'review' && <ReviewPanel records={records} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />}
       {tab === 'dashboard' && <Dashboard />}
+      {tab === 'map' && <LiveMap />}
 
       {tab === 'staff' && (
         <div className="card">

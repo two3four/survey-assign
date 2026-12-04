@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Shell from '@/components/Shell';
 
 const REQUIRED_SHOTS = 3;
@@ -70,6 +70,91 @@ function SurveyCard({ r, onOpen, onStart, onBack }) {
         {st === 'In progress' && <button className="ghost small" onClick={onBack}>↩ Back to assigned</button>}
         {st !== 'Assigned' && st !== 'In progress' && <span />}
         <button className="ghost small" onClick={onOpen}>Open form →</button>
+      </div>
+    </div>
+  );
+}
+
+const LOC_KEY = 'staff.location.on';
+const SHARE_FROM = 9;   // Karachi time, 24h
+const SHARE_TO = 21;
+
+// Sends this phone's position while the app is open, during working hours, at most once a minute.
+function LocationShare() {
+  const [on, setOn] = useState(false);
+  const [status, setStatus] = useState('');
+  const [last, setLast] = useState(null);
+  const watchId = useRef(null);
+  const lastSent = useRef(0);
+
+  function inHours() {
+    const h = karachiHour();
+    return h >= SHARE_FROM && h < SHARE_TO;
+  }
+
+  function stop() {
+    if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current);
+    watchId.current = null;
+    setOn(false);
+  }
+
+  function start() {
+    if (!navigator.geolocation) { setStatus('This phone does not support location.'); return; }
+    if (!inHours()) { setStatus(`Location is shared only from ${SHARE_FROM}:00 to ${SHARE_TO}:00.`); return; }
+    setOn(true);
+    setStatus('Waiting for your phone…');
+    watchId.current = navigator.geolocation.watchPosition(
+      async (pos) => {
+        if (!inHours()) { stop(); setStatus(`Sharing paused after ${SHARE_TO}:00.`); return; }
+        const now = Date.now();
+        if (now - lastSent.current < 60000) return;
+        lastSent.current = now;
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        const r = await fetch('/api/location', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ lat, lng, accuracy }),
+        });
+        if (r.ok) { setLast(new Date()); setStatus('Sharing on'); } else setStatus('Could not send location');
+      },
+      (err) => {
+        if (err.code === 1) { stop(); setStatus('Permission denied. Allow location in your phone settings to share.'); }
+        else setStatus('Could not get your location right now.');
+      },
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 }
+    );
+  }
+
+  function turnOff() {
+    localStorage.setItem(LOC_KEY, '0');
+    stop();
+    setStatus('Sharing off');
+  }
+
+  function turnOn() {
+    localStorage.setItem(LOC_KEY, '1');
+    start();
+  }
+
+  // Asks on first open (the phone shows its permission prompt), then resumes if it was left on.
+  useEffect(() => {
+    if (localStorage.getItem(LOC_KEY) !== '0') start();
+    return stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="card" style={{ marginBottom: 14 }}>
+      <div className="row between nowrap">
+        <strong>📍 Location sharing</strong>
+        <span className={`pill ${on ? 'Approved' : ''}`}>{on ? 'On' : 'Off'}</span>
+      </div>
+      <p className="muted" style={{ margin: '6px 0 10px' }}>
+        While this app is open, from {SHARE_FROM}:00 to {SHARE_TO}:00, your location is sent to the admin so they can see it on the map. Your phone asks permission first. You can turn sharing off at any time.
+      </p>
+      <div className="row between nowrap">
+        <span className="muted">{status}{last ? ` · last sent ${last.toLocaleTimeString('en-GB', { timeZone: 'Asia/Karachi' })}` : ''}</span>
+        <button className="small ghost" onClick={on ? turnOff : turnOn}>{on ? 'Turn off' : 'Turn on'}</button>
       </div>
     </div>
   );
@@ -168,6 +253,8 @@ export default function Tasks() {
 
       {records === null && <div className="card muted">Loading your surveys…</div>}
       {records?.length === 0 && <div className="card muted">No surveys assigned to you yet.</div>}
+
+      <LocationShare />
 
       {records?.length > 0 && !reminderOff && karachiHour() >= 9 && toDo.length > 0 && (
         <div className="reminder">
