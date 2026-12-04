@@ -1,0 +1,118 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import Shell from '@/components/Shell';
+
+export default function Admin() {
+  const [data, setData] = useState(null);
+  const [scope, setScope] = useState('pending');
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(new Set());
+  const [staffPick, setStaffPick] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    const r = await fetch(`/api/records?status=${scope}`);
+    if (r.status === 401) { window.location.href = '/login'; return; }
+    const d = await r.json();
+    setData(d);
+    setStaffPick((s) => s || d.staff[0] || '');
+  }, [scope]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const records = data?.records || [];
+  const cols = records[0] ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && k !== 'assignment') : [];
+  const visible = records.filter((r) => !q || JSON.stringify(r).includes(q));
+
+  function toggle(pid) {
+    setSel((prev) => {
+      const next = new Set(prev);
+      next.has(pid) ? next.delete(pid) : next.add(pid);
+      return next;
+    });
+  }
+
+  async function assign() {
+    const r = await fetch('/api/assign', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processIds: [...sel], assignedTo: staffPick }),
+    });
+    const d = await r.json();
+    setMsg(r.ok ? `Assigned ${d.assigned} record(s) to ${staffPick}${d.skipped ? `, ${d.skipped} already approved` : ''}` : d.error);
+    setSel(new Set());
+    load();
+  }
+
+  async function review(pid, action) {
+    const note = action === 'reject' ? (window.prompt('Reason for rejection?') || '') : '';
+    await fetch('/api/review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, action, note }),
+    });
+    load();
+  }
+
+  return (
+    <Shell title="Admin: survey assignments">
+      <div className="card row">
+        <select style={{ width: 'auto' }} value={scope} onChange={(e) => setScope(e.target.value)}>
+          <option value="pending">Pending (Status Name filter)</option>
+          <option value="all">All rows</option>
+        </select>
+        <input style={{ width: 260 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <span>{visible.length} row(s)</span>
+        <span style={{ marginLeft: 'auto' }} />
+        <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
+          {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <button disabled={!sel.size || !staffPick} onClick={assign}>Assign selected ({sel.size})</button>
+      </div>
+      {msg && <p className="ok">{msg}</p>}
+
+      <div className="card table-wrap">
+        {data === null ? <p>Loading…</p> : (
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                {cols.map((c) => <th key={c}>{c}</th>)}
+                <th>Assigned to</th>
+                <th>Workflow</th>
+                <th>Files</th>
+                <th>Geometry</th>
+                <th>Review</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => {
+                const pid = String(r['Process ID']);
+                const a = r.assignment;
+                const files = (a?.Attachments || '').split('\n').filter(Boolean);
+                return (
+                  <tr key={pid}>
+                    <td><input type="checkbox" style={{ width: 'auto' }} checked={sel.has(pid)} onChange={() => toggle(pid)} disabled={a?.Status === 'Approved'} /></td>
+                    {cols.map((c) => <td key={c} className={c === 'Combined Details' || c === 'Khasra Number' ? 'wrap-cell' : ''}>{r[c]}</td>)}
+                    <td>{a?.AssignedTo || '—'}</td>
+                    <td>{a ? <span className={`pill ${a.Status}`}>{a.Status}</span> : <span className="pill">Unassigned</span>}{a?.ReviewNote && <div>Note: {a.ReviewNote}</div>}</td>
+                    <td>{files.map((u, i) => <div key={u}><a href={u} target="_blank" rel="noreferrer">File {i + 1}</a></div>)}</td>
+                    <td className="wrap-cell">{a?.Geometry ? `${a.Geometry.split(';').length} pts` : '—'}</td>
+                    <td>
+                      {a?.Status === 'Submitted' && (
+                        <div className="row">
+                          <button className="small" onClick={() => review(pid, 'approve')}>Approve</button>
+                          <button className="small danger" onClick={() => review(pid, 'reject')}>Reject</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </Shell>
+  );
+}
