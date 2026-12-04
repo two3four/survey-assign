@@ -221,7 +221,7 @@ export default function Admin() {
     <Shell title="Admin: survey assignments">
       <div className="row" style={{ marginBottom: 12 }}>
         <button className={tab === 'assign' ? '' : 'ghost'} onClick={() => setTab('assign')}>Assign & records</button>
-        <button className={tab === 'review' ? '' : 'ghost'} onClick={() => setTab('review')}>
+        <button className={tab === 'review' ? '' : 'ghost'} onClick={() => { setTab('review'); load(); }}>
           Review submissions ({submittedCount})
         </button>
       </div>
