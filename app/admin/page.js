@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
-import * as XLSX from 'xlsx';
 import { norm } from '@/lib/normalize';
 
 const HIDE_KEY = 'admin.hiddenCols.v1';
@@ -103,7 +102,7 @@ function HistoryModal({ rec, onClose }) {
               <div className="row" style={{ marginTop: 6 }}>
                 {shots.map((u, i) => (
                   <a key={u} href={u} target="_blank" rel="noreferrer">
-                    <img src={u} alt={`Round ${s.Round} shot ${i + 1}`} style={{ height: 120, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                    <img loading="lazy" src={u} alt={`Round ${s.Round} shot ${i + 1}`} style={{ height: 120, borderRadius: 6, border: '1px solid #d0d5dd' }} />
                   </a>
                 ))}
               </div>
@@ -212,7 +211,7 @@ function SurveyDetail({ rec, onClose, onReload, onGoReview, onHistory }) {
             <div className="row" style={{ marginTop: 6 }}>
               {shots.map((u, i) => (
                 <a key={u} href={u} target="_blank" rel="noreferrer">
-                  <img src={u} alt={`Screenshot ${i + 1}`} style={{ height: 150, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                  <img loading="lazy" src={u} alt={`Screenshot ${i + 1}`} style={{ height: 150, borderRadius: 6, border: '1px solid #d0d5dd' }} />
                 </a>
               ))}
             </div>
@@ -416,7 +415,7 @@ function ReviewPanel({ records, onAction, onHistory }) {
             <div className="row" style={{ margin: '12px 0' }}>
               {shots.map((u, i) => (
                 <a key={u} href={u} target="_blank" rel="noreferrer">
-                  <img src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                  <img loading="lazy" src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
                 </a>
               ))}
             </div>
@@ -650,7 +649,8 @@ export default function Admin() {
     load();
   }
 
-  function exportExcel() {
+  async function exportExcel() {
+    const XLSX = await import('xlsx');
     const rows = visible.map((r) => Object.fromEntries(shownCols.map((c) => [c.key, cellText(c, r)])));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
