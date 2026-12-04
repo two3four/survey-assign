@@ -20,7 +20,8 @@ export async function POST(req) {
   let skipped = 0;
   for (const pid of processIds) {
     const prev = existing.find((a) => String(a.ProcessID) === String(pid));
-    if (prev?.Status === 'Approved') { skipped++; continue; }
+    // Already assigned (any status) or approved: it must be unassigned first.
+    if (prev?.AssignedTo) { skipped++; continue; }
     await upsertAssignment(pid, {
       ProcessID: String(pid),
       AssignedTo: assignedTo,

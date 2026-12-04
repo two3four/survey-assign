@@ -363,14 +363,45 @@ export default function Admin() {
     });
   }
 
+  // A row can be selected if it is unassigned (to assign) or still in progress (to unassign).
+  const isUnassigned = (r) => !r.assignment?.AssignedTo;
+  const isInProgress = (r) => r.assignment?.AssignedTo && r.assignment.Status === 'Assigned';
+  const selectable = (r) => isUnassigned(r) || isInProgress(r);
+  const visibleSelectable = visible.filter(selectable).map((r) => String(r['Process ID']));
+  const allVisibleSelected = visibleSelectable.length > 0 && visibleSelectable.every((p) => sel.has(p));
+  const selectedRecs = records.filter((r) => sel.has(String(r['Process ID'])));
+  const selectedUnassigned = selectedRecs.filter(isUnassigned).length;
+  const selectedInProgress = selectedRecs.filter(isInProgress).length;
+
+  function toggleAllVisible() {
+    setSel((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) visibleSelectable.forEach((p) => next.delete(p));
+      else visibleSelectable.forEach((p) => next.add(p));
+      return next;
+    });
+  }
+
   async function assign() {
     const r = await fetch('/api/assign', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ processIds: [...sel], assignedTo: staffPick }),
+      body: JSON.stringify({ processIds: selectedRecs.filter(isUnassigned).map((x) => String(x['Process ID'])), assignedTo: staffPick }),
     });
     const d = await r.json();
-    setMsg(r.ok ? `Assigned ${d.assigned} record(s) to ${staffPick}${d.skipped ? `, ${d.skipped} already approved` : ''}` : d.error);
+    setMsg(r.ok ? `Assigned ${d.assigned} record(s) to ${staffPick}${d.skipped ? `, ${d.skipped} skipped (already assigned)` : ''}` : d.error);
+    setSel(new Set());
+    load();
+  }
+
+  async function unassign() {
+    const r = await fetch('/api/unassign', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processIds: selectedRecs.filter(isInProgress).map((x) => String(x['Process ID'])) }),
+    });
+    const d = await r.json();
+    setMsg(r.ok ? `Unassigned ${d.unassigned} record(s)${d.skipped ? `, ${d.skipped} skipped (already submitted or rejected)` : ''}` : d.error);
     setSel(new Set());
     load();
   }
@@ -441,7 +472,8 @@ export default function Admin() {
             <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
               {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
-            <button disabled={!sel.size || !staffPick} onClick={assign}>Assign selected ({sel.size})</button>
+            <button disabled={!selectedUnassigned || !staffPick} onClick={assign}>Assign selected ({selectedUnassigned})</button>
+            <button className="ghost" disabled={!selectedInProgress} onClick={unassign}>Unassign selected ({selectedInProgress})</button>
           </div>
           {msg && <p className="ok">{msg}</p>}
 
@@ -462,7 +494,16 @@ export default function Admin() {
                 <table>
                   <thead>
                     <tr>
-                      <th className="s1"></th>
+                      <th className="s1">
+                        <input
+                          type="checkbox"
+                          style={{ width: 'auto', margin: 0 }}
+                          title="Select all filtered rows that can be assigned or unassigned"
+                          checked={allVisibleSelected}
+                          disabled={!visibleSelectable.length}
+                          onChange={toggleAllVisible}
+                        />
+                      </th>
                       {shownCols.map((c) => (
                         <th key={c.key} className={stickyClass(c.key)}>
                           <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
@@ -486,7 +527,7 @@ export default function Admin() {
                       return (
                         <tr key={pid}>
                           <td className="s1">
-                            <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={a?.Status === 'Approved'} />
+                            <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={!selectable(r)} />
                           </td>
                           {shownCols.map((c) => (
                             <td key={c.key} className={[stickyClass(c.key), WRAP.includes(c.key) ? 'wrap-cell' : ''].join(' ')}>

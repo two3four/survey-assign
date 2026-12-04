@@ -23,7 +23,8 @@ export async function GET(req) {
       list.push(s);
       historyById.set(s.ProcessID, list);
     });
-  const byId = new Map(assigns.map((a) => [String(a.ProcessID), a]));
+  // Unassigned rows keep an empty AssignedTo, so they are treated as no assignment.
+  const byId = new Map(assigns.filter((a) => a.AssignedTo).map((a) => [String(a.ProcessID), a]));
   const commentsById = new Map();
   comments
     .sort((a, b) => String(a.At).localeCompare(String(b.At)))
