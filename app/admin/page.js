@@ -484,79 +484,125 @@ function Dashboard() {
   );
 }
 
-function ReviewPanel({ records, onAction, onHistory, isReviewer }) {
-  const items = records.filter((r) => r.assignment?.Status === 'Submitted');
-  if (!items.length) return <div className="card"><p>No submissions waiting for review.</p></div>;
+// Adds a comment to a survey. The server stores the logged-in name with it.
+function CommentBox({ pid, onPosted }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function send() {
+    setBusy(true);
+    setErr('');
+    const r = await fetch('/api/comments', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, text }),
+    });
+    const d = await r.json();
+    setBusy(false);
+    if (!r.ok) { setErr(d.error || 'Could not send comment'); return; }
+    setText('');
+    onPosted();
+  }
+  return (
+    <div style={{ margin: '8px 0' }}>
+      <textarea dir="auto" style={{ minHeight: 50, fontFamily: 'inherit' }} placeholder="Add a comment" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} />
+      {err && <p className="err">{err}</p>}
+      <button className="small" disabled={busy || !text.trim()} onClick={send}>{busy ? 'Sending…' : 'Add comment'}</button>
+    </div>
+  );
+}
+
+function ReviewPanel({ records, onAction, onHistory, onReload, isReviewer }) {
+  const reviewable = records.filter((r) => ['Submitted', 'Approved', 'Rejected'].includes(r.assignment?.Status) && (r.history || []).length > 0);
+  const waiting = reviewable.filter((r) => r.assignment.Status === 'Submitted');
+  const done = reviewable
+    .filter((r) => r.assignment.Status !== 'Submitted')
+    .sort((x, y) => String(y.assignment.ReviewedAt || '').localeCompare(String(x.assignment.ReviewedAt || '')));
+
+  function renderItem(r) {
+    const pid = String(r['Process ID']);
+    const a = r.assignment;
+    const latest = (r.history || []).slice(-1)[0] || {};
+    const shots = screenshots(r);
+    const waitingNow = a.Status === 'Submitted';
+    return (
+      <div className="card" key={pid}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 'bold' }}>{r['Mauza Name']}</div>
+            <div>Process ID: <strong>{pid}</strong> · {r['Owner Name']} · {r['Owner Mobile NO']}</div>
+            <div style={{ fontSize: 13, color: '#667085' }}>Staff: {a.AssignedTo} · Round {(r.history || []).length}</div>
+          </div>
+          <div className="row">
+            {Number(a.Resubmits || 0) > 0 && <span className="pill">Resubmitted</span>}
+            <span className={`pill ${a.Status}`}>{a.Status}</span>
+          </div>
+        </div>
+
+        <div style={{ margin: '10px 0', padding: 10, background: '#f8fafc', borderRadius: 8, fontSize: 14, lineHeight: 1.8 }}>
+          <div>1. Staff submitted · {fmt(latest.SubmittedAt || a.SubmittedAt)} · {latest.Username || a.AssignedTo}</div>
+          <div>
+            2. Admin {latest.AdminDecision ? (
+              <>{latest.AdminDecision === 'Approved' ? 'approved' : 'rejected'} (recommendation) · {fmt(latest.AdminAt)} · {latest.AdminBy || 'admin'}{latest.AdminNote && <span dir="auto"> — {latest.AdminNote}</span>}</>
+            ) : <span className="muted">not reviewed yet</span>}
+          </div>
+          <div>
+            3. Reviewer {latest.Decision ? (
+              <>{latest.Decision === 'Approved' ? 'approved' : 'rejected'} (final) · {fmt(latest.ReviewedAt)} · {latest.ReviewedBy || 'reviewer'}{latest.ReviewNote && <span dir="auto"> — {latest.ReviewNote}</span>}</>
+            ) : <span className="muted">waiting</span>}
+          </div>
+        </div>
+
+        <div className="row" style={{ margin: '12px 0' }}>
+          {shots.map((u, i) => (
+            <a key={u} href={u} target="_blank" rel="noreferrer">
+              <img loading="lazy" src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+            </a>
+          ))}
+        </div>
+        {a.SubmitNote && (
+          <div style={{ margin: '8px 0', padding: 8, background: '#fff7e6', borderRadius: 6 }}>
+            <strong style={{ fontSize: 13 }}>Staff note with this submission</strong>
+            <div dir="auto" style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{a.SubmitNote}</div>
+          </div>
+        )}
+        {(r.comments || []).length > 0 && (
+          <div style={{ margin: '8px 0', padding: 8, background: '#f8fafc', borderRadius: 6 }}>
+            <strong style={{ fontSize: 13 }}>Comments ({r.comments.length})</strong>
+            {r.comments.map((c) => (
+              <div key={c._row} style={{ fontSize: 14, marginTop: 4 }}>
+                <b>{c.Username}</b> <span style={{ fontSize: 12, color: '#667085' }}>{fmt(c.At)}</span>
+                <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        <CommentBox pid={pid} onPosted={onReload} />
+        <div className="row">
+          <button className="ghost" onClick={() => onHistory(pid)}>History ({(r.history || []).length})</button>
+          {waitingNow && (isReviewer ? (
+            <>
+              <button onClick={() => onAction(pid, 'approve')}>Approve</button>
+              <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
+            </>
+          ) : (
+            <>
+              <button className="ghost" onClick={() => onAction(pid, 'approve')}>Recommend approve</button>
+              <button className="ghost danger" onClick={() => onAction(pid, 'reject')}>Recommend reject</button>
+            </>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!reviewable.length) return <div className="card"><p>No submissions to review yet.</p></div>;
   return (
     <div>
-      {items.map((r) => {
-        const a = r.assignment;
-        const pid = String(r['Process ID']);
-        const latest = (r.history || []).slice(-1)[0] || {};
-        const shots = screenshots(r);
-        return (
-          <div className="card" key={pid}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: 22, fontWeight: 'bold' }}>{r['Mauza Name']}</div>
-                <div>Process ID: <strong>{pid}</strong> · {r['Owner Name']} · {r['Owner Mobile NO']}</div>
-                <div style={{ fontSize: 13, color: '#667085' }}>
-                  Staff: {a.AssignedTo} · Submitted: {fmt(a.SubmittedAt)} · Round {(r.history || []).length}
-                </div>
-              </div>
-              <div className="row">
-                {Number(a.Resubmits || 0) > 0 && <span className="pill">Resubmitted</span>}
-                <span className="pill Submitted">Submitted</span>
-              </div>
-            </div>
-            <div className="row" style={{ margin: '12px 0' }}>
-              {shots.map((u, i) => (
-                <a key={u} href={u} target="_blank" rel="noreferrer">
-                  <img loading="lazy" src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
-                </a>
-              ))}
-            </div>
-            {a.SubmitNote && (
-              <div style={{ margin: '8px 0', padding: 8, background: '#fff7e6', borderRadius: 6 }}>
-                <strong style={{ fontSize: 13 }}>Staff note with this submission</strong>
-                <div dir="auto" style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{a.SubmitNote}</div>
-              </div>
-            )}
-            {(r.comments || []).length > 0 && (
-              <div style={{ margin: '8px 0', padding: 8, background: '#f8fafc', borderRadius: 6 }}>
-                <strong style={{ fontSize: 13 }}>Staff comments</strong>
-                {r.comments.map((c) => (
-                  <div key={c._row} style={{ fontSize: 14, marginTop: 4 }}>
-                    <b>{c.Username}</b> <span style={{ fontSize: 12, color: '#667085' }}>{fmt(c.At)}</span>
-                    <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {latest.AdminDecision && (
-              <div style={{ margin: '8px 0', padding: 8, background: '#eef4ff', borderRadius: 6, fontSize: 14 }}>
-                {isReviewer ? 'Admin recommends' : 'Your recommendation'}: <b>{latest.AdminDecision === 'Approved' ? 'Approve' : 'Reject'}</b>
-                {latest.AdminNote ? <span dir="auto"> · {latest.AdminNote}</span> : null}
-                {!isReviewer && <span> · waiting for the reviewer to decide</span>}
-              </div>
-            )}
-            <div className="row">
-              <button className="ghost" onClick={() => onHistory(pid)}>History ({(r.history || []).length})</button>
-              {isReviewer ? (
-                <>
-                  <button onClick={() => onAction(pid, 'approve')}>Approve</button>
-                  <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
-                </>
-              ) : (
-                <>
-                  <button className="ghost" onClick={() => onAction(pid, 'approve')}>Recommend approve</button>
-                  <button className="ghost danger" onClick={() => onAction(pid, 'reject')}>Recommend reject</button>
-                </>
-              )}
-            </div>
-          </div>
-        );
-      })}
+      <h3 className="h">Waiting for review ({waiting.length})</h3>
+      {waiting.length ? waiting.map(renderItem) : <div className="card"><p>Nothing waiting.</p></div>}
+      <h3 className="h">Reviewed ({done.length})</h3>
+      {done.length ? done.map(renderItem) : <div className="card"><p>No reviewed surveys yet.</p></div>}
     </div>
   );
 }
@@ -792,7 +838,7 @@ export default function Admin() {
         )}
       </nav>
 
-      {tab === 'review' && <ReviewPanel records={records} isReviewer={isReviewer} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />}
+      {tab === 'review' && <ReviewPanel records={records} isReviewer={isReviewer} onAction={review} onReload={load} onHistory={(pid) => setHistoryPid(pid)} />}
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'map' && <LiveMap />}
 

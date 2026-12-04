@@ -19,12 +19,12 @@ export async function POST(req) {
   const decision = action === 'approve' ? 'Approved' : 'Rejected';
 
   if (me.role === 'admin') {
-    const ok = await decideLatest(processId, { AdminDecision: decision, AdminNote: reviewNote, AdminAt: reviewedAt });
+    const ok = await decideLatest(processId, { AdminDecision: decision, AdminNote: reviewNote, AdminAt: reviewedAt, AdminBy: me.username });
     if (!ok) return NextResponse.json({ error: 'No submission to review' }, { status: 409 });
     return NextResponse.json({ ok: true, final: false });
   }
 
-  const ok = await decideLatest(processId, { Decision: decision, ReviewNote: reviewNote, ReviewedAt: reviewedAt });
+  const ok = await decideLatest(processId, { Decision: decision, ReviewNote: reviewNote, ReviewedAt: reviewedAt, ReviewedBy: me.username });
   if (!ok) return NextResponse.json({ error: 'No submission to review' }, { status: 409 });
   await upsertAssignment(processId, {
     Status: decision,
