@@ -44,7 +44,7 @@ function FilterPanel({ values, selected, onToggle, onSelectAll, onSelectNone, on
 
 export default function Admin() {
   const [data, setData] = useState(null);
-  const [scope, setScope] = useState('pending');
+  const [scope, setScope] = useState('all');
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(new Set());
   const [staffPick, setStaffPick] = useState('');
