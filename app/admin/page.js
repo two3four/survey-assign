@@ -277,6 +277,7 @@ export default function Admin() {
   const [historyPid, setHistoryPid] = useState(null);
   // Quick filters: Unmapped = Mouza Mapping value such as "Unmapped Mouza", Assigned = staff already assigned.
   const [quick, setQuick] = useState({ unmapped: true, assigned: true });
+  const [toast, setToast] = useState('');
 
   // Hidden columns are remembered in this browser until you show them again.
   useEffect(() => {
@@ -328,6 +329,21 @@ export default function Admin() {
   const activeFilters = Object.keys(colSel).length;
   const submittedCount = records.filter((r) => r.assignment?.Status === 'Submitted').length;
   const historyRec = historyPid ? records.find((r) => String(r['Process ID']) === historyPid) : null;
+
+  useEffect(() => {
+    if (!msg) return;
+    setToast(msg);
+    const t = setTimeout(() => { setToast(''); setMsg(''); }, 4000);
+    return () => clearTimeout(t);
+  }, [msg]);
+
+  const stage = (r) => {
+    const a = r.assignment;
+    if (!a?.AssignedTo) return { label: 'Unassigned', cls: '' };
+    if (a.Status === 'Assigned' || !a.Status) return { label: 'In progress', cls: 'Assigned' };
+    return { label: a.Status, cls: a.Status };
+  };
+  const counts = records.reduce((acc, r) => { const l = stage(r).label; acc[l] = (acc[l] || 0) + 1; return acc; }, {});
 
   function openFilter(key, el) {
     if (openCol === key) { setOpenCol(null); return; }
@@ -447,97 +463,145 @@ export default function Admin() {
   }
 
   return (
-    <Shell title="Admin: survey assignments">
-      <div className="row" style={{ marginBottom: 12 }}>
-        <button className={tab === 'assign' ? '' : 'ghost'} onClick={() => setTab('assign')}>Assign & records</button>
-        <button className={tab === 'review' ? '' : 'ghost'} onClick={() => { setTab('review'); load(); }}>
-          Review submissions ({submittedCount})
+    <Shell title="Survey Admin">
+      <nav className="tabs">
+        <button className={tab === 'assign' ? 'on' : ''} onClick={() => setTab('assign')}>Surveys</button>
+        <button className={tab === 'review' ? 'on' : ''} onClick={() => { setTab('review'); load(); }}>
+          Review{submittedCount ? <span className="badge">{submittedCount}</span> : null}
         </button>
-        <button className={tab === 'dashboard' ? '' : 'ghost'} onClick={() => { setTab('dashboard'); load(); }}>Dashboard</button>
-      </div>
+        <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => setTab('dashboard')}>Dashboard</button>
+        <button className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff</button>
+      </nav>
 
-      {tab === 'review' ? (
-        <ReviewPanel records={records} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />
-      ) : tab === 'dashboard' ? (
-        <Dashboard />
-      ) : (
+      {tab === 'review' && <ReviewPanel records={records} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />}
+      {tab === 'dashboard' && <Dashboard />}
+
+      {tab === 'staff' && (
+        <div className="card">
+          <h3 className="h">Staff accounts</h3>
+          <div className="row" style={{ marginBottom: 12 }}>
+            {(data?.staff || []).map((s) => <span key={s} className="pill">{s}</span>)}
+            {!(data?.staff || []).length && <span className="muted">No staff yet</span>}
+          </div>
+          <form onSubmit={createAccount} style={{ maxWidth: 420 }}>
+            <label>Username<input value={newUser} onChange={(e) => setNewUser(e.target.value)} placeholder="e.g. ahmed" /></label>
+            <label>Password<input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="At least 6 characters" /></label>
+            <button type="submit" disabled={!newUser || !newPass}>Create staff account</button>
+          </form>
+          {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}
+        </div>
+      )}
+
+      {tab === 'assign' && (
         <>
-          <div className="card row">
-            <select style={{ width: 'auto' }} value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="all">All rows</option>
-              <option value="pending">Pending only (Status Name)</option>
-            </select>
-            <input style={{ width: 220 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <label className="row" style={{ gap: 4, fontWeight: 'normal' }}>
-              <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={quick.unmapped} onChange={() => setQuick((p) => ({ ...p, unmapped: !p.unmapped }))} />
-              Unmapped
-            </label>
-            <label className="row" style={{ gap: 4, fontWeight: 'normal' }}>
-              <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={quick.assigned} onChange={() => setQuick((p) => ({ ...p, assigned: !p.assigned }))} />
-              Assigned
-            </label>
-            {!mappingKey && records.length > 0 && (
-              <span className="err" style={{ fontSize: 13 }}>Unmapped filter: no Mouza mapping column found</span>
-            )}
-            {colByKey['Status Name'] && (
-              <button
-                className="ghost small"
-                style={colSel['Status Name'] ? { background: '#1d4e89', color: '#fff' } : {}}
-                onClick={(e) => openFilter('Status Name', e.currentTarget)}
-              >
-                Status Name{colSel['Status Name'] ? ` (${colSel['Status Name'].size} selected)` : ''} ▾
+          <div className="stats">
+            {[['Total', records.length, ''], ['Unassigned', counts.Unassigned || 0, ''], ['In progress', counts['In progress'] || 0, 'Assigned'],
+              ['Submitted', counts.Submitted || 0, 'Submitted'], ['Approved', counts.Approved || 0, 'Approved'], ['Rejected', counts.Rejected || 0, 'Rejected']]
+              .map(([l, v, c]) => (
+                <div key={l} className={`stat ${c}`}><span>{l}</span><b>{v}</b></div>
+              ))}
+          </div>
+
+          <div className="card toolbar">
+            <input className="search" placeholder="Search name, Process ID, phone, mauza…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="chips">
+              <button className={`chip ${quick.unmapped ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, unmapped: !p.unmapped }))}>
+                {quick.unmapped ? '✓' : '○'} Unmapped Mouza
               </button>
-            )}
-            <button className="ghost small" onClick={(e) => openColumns(e.currentTarget)}>
-              Columns ({shownCols.length}/{allCols.length})
-            </button>
-            <button className="ghost small" onClick={() => setColSel({})} disabled={!activeFilters}>Clear filters</button>
-            <button className="ghost small" onClick={load}>Refresh</button>
-            <button className="small" onClick={exportExcel} disabled={!visible.length}>Download Excel ({visible.length})</button>
-            <span>{visible.length} row(s){activeFilters ? ` · ${activeFilters} filter(s)` : ''}</span>
-            <span style={{ marginLeft: 'auto' }} />
-            <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
-              {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <button disabled={!selectedUnassigned || !staffPick} onClick={assign}>Assign selected ({selectedUnassigned})</button>
-            <button className="ghost" disabled={!selectedInProgress} onClick={unassign}>Unassign selected ({selectedInProgress})</button>
+              <button className={`chip ${quick.assigned ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, assigned: !p.assigned }))}>
+                {quick.assigned ? '✓' : '○'} Assigned
+              </button>
+              <button className={`chip ${scope === 'pending' ? 'on' : ''}`} onClick={() => setScope((s) => (s === 'pending' ? 'all' : 'pending'))}>
+                {scope === 'pending' ? '✓' : '○'} Pending only
+              </button>
+              {colByKey['Status Name'] && (
+                <button className={`chip ${colSel['Status Name'] ? 'on' : ''}`} onClick={(e) => openFilter('Status Name', e.currentTarget)}>
+                  Status Name{colSel['Status Name'] ? ` · ${colSel['Status Name'].size}` : ''} ▾
+                </button>
+              )}
+              <button className="chip only-desktop" onClick={(e) => openColumns(e.currentTarget)}>
+                Columns {shownCols.length}/{allCols.length} ▾
+              </button>
+              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned) && (
+                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true }); }}>
+                  ✕ Clear filters
+                </button>
+              )}
+            </div>
+            {!mappingKey && records.length > 0 && <p className="err">Unmapped filter: no Mouza Mapping column found</p>}
+            <div className="row between">
+              <label className="selall">
+                <input type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectable.length} onChange={toggleAllVisible} />
+                Select all shown ({visibleSelectable.length})
+              </label>
+              <div className="row">
+                <span className="muted">{visible.length} of {records.length}</span>
+                <button className="ghost small" onClick={load} title="Reload from sheet">↻ Refresh</button>
+                <button className="ghost small" onClick={exportExcel} disabled={!visible.length}>⬇ Excel</button>
+              </div>
+            </div>
           </div>
-          {msg && <p className="ok">{msg}</p>}
 
-          <div className="card">
-            <strong>Staff accounts</strong>
-            <p style={{ fontSize: 13 }}>Current staff: {(data?.staff || []).join(', ') || 'none yet'}</p>
-            <form className="row" onSubmit={createAccount}>
-              <input style={{ width: 200 }} placeholder="Username" value={newUser} onChange={(e) => setNewUser(e.target.value)} />
-              <input style={{ width: 200 }} type="password" placeholder="Password (min 6)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-              <button type="submit" disabled={!newUser || !newPass}>Create staff account</button>
-            </form>
-            {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}
+          {data === null && <div className="card muted">Loading surveys…</div>}
+
+          {/* Phone: card list */}
+          <div className="only-mobile">
+            {visible.map((r) => {
+              const pid = String(r['Process ID']);
+              const st = stage(r);
+              const can = selectable(r);
+              return (
+                <div key={pid} className={`scard ${sel.has(pid) ? 'picked' : ''}`} onClick={() => can && toggleRow(pid)}>
+                  <div className="row between nowrap">
+                    <div className="row nowrap" style={{ minWidth: 0 }}>
+                      <input type="checkbox" checked={sel.has(pid)} disabled={!can} onChange={() => toggleRow(pid)} onClick={(e) => e.stopPropagation()} />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="mauza" dir="auto">{r['Mauza Name']}</div>
+                        <div className="muted">#{r['Sr #']} · {pid}</div>
+                      </div>
+                    </div>
+                    <span className={`pill ${st.cls}`}>{st.label}</span>
+                  </div>
+                  <div className="owner" dir="auto">{r['Owner Name']}</div>
+                  <div className="row">
+                    {r['Owner Mobile NO'] && <a className="tel" href={`tel:0${r['Owner Mobile NO']}`} onClick={(e) => e.stopPropagation()}>📞 0{r['Owner Mobile NO']}</a>}
+                    {r['Status Name'] && <span className="tag" dir="auto">{r['Status Name']}</span>}
+                    {isMappingUnmapped(r) && <span className="tag warn">Unmapped Mouza</span>}
+                  </div>
+                  <div className="row between" style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
+                    <span className="muted">{r.assignment?.AssignedTo ? `👤 ${r.assignment.AssignedTo}` : 'Not assigned'}</span>
+                    <div className="row">
+                      {(r.history || []).length > 0 && <button className="ghost small" onClick={() => setHistoryPid(pid)}>History ({r.history.length})</button>}
+                      {r.assignment?.Status === 'Submitted' && (
+                        <>
+                          <button className="small" onClick={() => review(pid, 'approve')}>Approve</button>
+                          <button className="small danger" onClick={() => review(pid, 'reject')}>Reject</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {data && !visible.length && <div className="card muted">No surveys match these filters.</div>}
           </div>
 
-          <div className="card" style={{ padding: 8 }}>
-            {data === null ? <p>Loading…</p> : (
+          {/* Desktop: spreadsheet */}
+          <div className="card only-desktop" style={{ padding: 8 }}>
+            {data && (
               <div className="sheet">
                 <table>
                   <thead>
                     <tr>
                       <th className="s1">
-                        <input
-                          type="checkbox"
-                          style={{ width: 'auto', margin: 0 }}
-                          title="Select all filtered rows that can be assigned or unassigned"
-                          checked={allVisibleSelected}
-                          disabled={!visibleSelectable.length}
-                          onChange={toggleAllVisible}
-                        />
+                        <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={allVisibleSelected} disabled={!visibleSelectable.length} onChange={toggleAllVisible} />
                       </th>
                       {shownCols.map((c) => (
-                        <th key={c.key} className={stickyClass(c.key)}>
-                          <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                        <th key={c.key} className={c.key === 'Process ID' ? 's3' : ''}>
+                          <div className="row nowrap" style={{ gap: 4 }}>
                             <span>{c.key}</span>
                             <button
-                              className="small ghost"
-                              style={colSel[c.key] ? { background: '#1d4e89', color: '#fff' } : {}}
+                              className={`fbtn ${colSel[c.key] ? 'on' : ''}`}
                               onClick={(e) => { e.stopPropagation(); openFilter(c.key, e.currentTarget); }}
                               title="Filter"
                             >▾</button>
@@ -552,17 +616,17 @@ export default function Admin() {
                       const pid = String(r['Process ID']);
                       const a = r.assignment;
                       return (
-                        <tr key={pid}>
+                        <tr key={pid} className={sel.has(pid) ? 'picked' : ''}>
                           <td className="s1">
                             <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={!selectable(r)} />
                           </td>
                           {shownCols.map((c) => (
-                            <td key={c.key} className={[stickyClass(c.key), WRAP.includes(c.key) ? 'wrap-cell' : ''].join(' ')}>
-                              {cellText(c, r)}
+                            <td key={c.key} className={[c.key === 'Process ID' ? 's3' : '', WRAP.includes(c.key) ? 'wrap-cell' : ''].join(' ')}>
+                              {c.key === 'Workflow status' ? <span className={`pill ${stage(r).cls}`}>{stage(r).label}</span> : cellText(c, r)}
                             </td>
                           ))}
                           <td>
-                            <div className="row" style={{ flexWrap: 'nowrap' }}>
+                            <div className="row nowrap">
                               <button className="small ghost" onClick={() => setHistoryPid(pid)}>History ({(r.history || []).length})</button>
                               {a?.Status === 'Submitted' && (
                                 <>
@@ -575,14 +639,31 @@ export default function Admin() {
                         </tr>
                       );
                     })}
+                    {!visible.length && <tr><td colSpan={shownCols.length + 2} className="muted">No surveys match these filters.</td></tr>}
                   </tbody>
                 </table>
               </div>
             )}
             <div className="sheet-footer">
-              Showing {visible.length} of {records.length} rows · {shownCols.length} of {allCols.length} columns shown. Hidden columns stay hidden until you show them again.
+              {visible.length} of {records.length} rows · {shownCols.length} of {allCols.length} columns. Hidden columns stay hidden until you show them again.
             </div>
           </div>
+
+          {sel.size > 0 && (
+            <div className="actionbar">
+              <div className="row between nowrap">
+                <b>{sel.size} selected</b>
+                <button className="ghost small" onClick={() => setSel(new Set())}>✕ Clear</button>
+              </div>
+              <div className="row nowrap">
+                <select value={staffPick} onChange={(e) => setStaffPick(e.target.value)} disabled={!selectedUnassigned}>
+                  {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <button disabled={!selectedUnassigned || !staffPick} onClick={assign}>Assign {selectedUnassigned || ''}</button>
+                <button className="ghost" disabled={!selectedInProgress} onClick={unassign}>Unassign {selectedInProgress || ''}</button>
+              </div>
+            </div>
+          )}
 
           {openCol && (
             <>
@@ -615,6 +696,7 @@ export default function Admin() {
         </>
       )}
 
+      {toast && <div className="toast">{toast}</div>}
       {historyRec && <HistoryModal rec={historyRec} onClose={() => setHistoryPid(null)} />}
     </Shell>
   );
