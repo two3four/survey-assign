@@ -79,7 +79,7 @@ function RecordCard({ rec, onSaved }) {
     const r = await fetch('/api/submit', { method: 'POST', body: fd });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
-    if (!r.ok) { setErr(d.error || 'Submit failed'); return; }
+    if (!r.ok) { setErr(d.error || `Submit failed (server error ${r.status}). Tell the admin.`); return; }
     setOk('Submitted for checking');
     setFiles([]);
     onSaved();
