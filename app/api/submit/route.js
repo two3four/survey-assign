@@ -45,6 +45,7 @@ export async function POST(req) {
     urls.push(blob.url);
   }
 
+  const note = String(fd.get('note') || '').trim().slice(0, 500);
   const resubmits = a.Status === 'Submitted' ? Number(a.Resubmits || 0) + 1 : Number(a.Resubmits || 0);
   await upsertAssignment(pid, {
     Status: 'Submitted',
@@ -53,6 +54,7 @@ export async function POST(req) {
     SubmittedAt: new Date().toISOString(),
     ReviewNote: '',
     Resubmits: String(resubmits),
+    SubmitNote: note,
   });
 
   return NextResponse.json({ ok: true, files: urls.length });

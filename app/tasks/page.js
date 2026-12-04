@@ -119,6 +119,7 @@ function RecordCard({ rec, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
+  const [note, setNote] = useState('');
   const [comment, setComment] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentErr, setCommentErr] = useState('');
@@ -135,6 +136,7 @@ function RecordCard({ rec, onSaved }) {
     setBusy(true); setErr(''); setOk('');
     const fd = new FormData();
     fd.append('processId', pid);
+    fd.append('note', note.trim());
     for (const f of files) fd.append('files', await shrink(f));
     const r = await fetch('/api/submit', { method: 'POST', body: fd });
     const d = await r.json().catch(() => ({}));
@@ -142,6 +144,7 @@ function RecordCard({ rec, onSaved }) {
     if (!r.ok) { setErr(d.error || `Submit failed (server error ${r.status}). Tell the admin.`); return; }
     setOk(st === 'Submitted' ? 'Resubmitted for checking' : 'Submitted for checking');
     setFiles([]);
+    setNote('');
     onSaved();
   }
 
@@ -198,6 +201,12 @@ function RecordCard({ rec, onSaved }) {
         </div>
       </details>
 
+      {a.SubmitNote && (
+        <p style={{ fontSize: 14, background: '#f8fafc', padding: 8, borderRadius: 6 }}>
+          <b>Your note with this submission:</b> <span dir="auto">{a.SubmitNote}</span>
+        </p>
+      )}
+
       {prevFiles.length > 0 && (
         <p>Your screenshots: {prevFiles.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>Shot {i + 1}</a>)}</p>
       )}
@@ -214,6 +223,16 @@ function RecordCard({ rec, onSaved }) {
           <p style={{ fontSize: 13, color: files.length === REQUIRED_SHOTS ? '#067647' : '#667085' }}>
             {files.length} of {REQUIRED_SHOTS} selected
           </p>
+          <label>Comment for admin with this submission (optional)
+            <textarea
+              dir="auto"
+              placeholder="English, Urdu or Roman Urdu"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              style={{ minHeight: 60 }}
+            />
+          </label>
           <button disabled={!canSubmit} onClick={submit}>
             {busy ? 'Submitting…' : st === 'Submitted' ? 'Resubmit once' : 'Submit for checking'}
           </button>

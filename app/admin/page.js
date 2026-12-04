@@ -75,6 +75,12 @@ function ReviewPanel({ records, onAction }) {
                 </a>
               ))}
             </div>
+            {a.SubmitNote && (
+              <div style={{ margin: '8px 0', padding: 8, background: '#fff7e6', borderRadius: 6 }}>
+                <strong style={{ fontSize: 13 }}>Staff note with this submission</strong>
+                <div dir="auto" style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{a.SubmitNote}</div>
+              </div>
+            )}
             {(r.comments || []).length > 0 && (
               <div style={{ margin: '8px 0', padding: 8, background: '#f8fafc', borderRadius: 6 }}>
                 <strong style={{ fontSize: 13 }}>Staff comments</strong>
