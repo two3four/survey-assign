@@ -256,7 +256,7 @@ export default function Tasks() {
   ];
 
   return (
-    <Shell title="My surveys">
+    <Shell title="My surveys" who={data?.me?.username || ''}>
       <nav className="tabs">
         <button className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>All my surveys</button>
         <button className={view === 'submissions' ? 'on' : ''} onClick={() => setView('submissions')}>

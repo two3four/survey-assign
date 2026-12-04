@@ -823,7 +823,7 @@ export default function Admin() {
   }
 
   return (
-    <Shell title="Survey Admin">
+    <Shell title="Survey Admin" who={data?.me ? `${data.me.username} · ${data.me.role === 'reviewer' ? 'Reviewer' : 'Admin'}` : ''}>
       <nav className="tabs">
         <button className={tab === 'assign' ? 'on' : ''} onClick={() => setTab('assign')}>Surveys</button>
         <button className={tab === 'review' ? 'on' : ''} onClick={() => { setTab('review'); load(); }}>
