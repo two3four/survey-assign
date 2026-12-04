@@ -622,12 +622,14 @@ function ago(ms) {
 // Live status for every account: online if the last heartbeat is within 3 minutes.
 function PresenceTable({ staffNames }) {
   const [rows, setRows] = useState(null);
+  const [accounts, setAccounts] = useState([]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     let alive = true;
     async function pull() {
-      const r = await fetch('/api/presence');
-      if (r.ok && alive) setRows((await r.json()).presence || []);
+      const [p, a] = await Promise.all([fetch('/api/presence'), fetch('/api/accounts')]);
+      if (p.ok && alive) setRows((await p.json()).presence || []);
+      if (a.ok && alive) setAccounts((await a.json()).accounts || []);
       if (alive) setNow(Date.now());
     }
     pull();
@@ -635,7 +637,8 @@ function PresenceTable({ staffNames }) {
     return () => { alive = false; clearInterval(t); };
   }, []);
   const byName = new Map((rows || []).map((r) => [r.Username, r]));
-  const names = [...new Set([...(staffNames || []), ...(rows || []).map((r) => r.Username)])].sort();
+  const roleOf = new Map(accounts.map((a) => [a.username, a.role]));
+  const names = [...new Set([...(staffNames || []), ...accounts.map((a) => a.username), ...(rows || []).map((r) => r.Username)])].sort();
   return (
     <div style={{ marginBottom: 16 }}>
       <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>Live status. Online means seen in the last 3 minutes.</div>
@@ -659,7 +662,7 @@ function PresenceTable({ staffNames }) {
                 return (
                   <tr key={n} style={{ borderBottom: '1px solid #f2f4f7' }}>
                     <td style={{ padding: '8px 6px' }}><b>{n}</b></td>
-                    <td style={{ padding: '8px 6px' }}>{p?.Role || 'staff'}</td>
+                    <td style={{ padding: '8px 6px' }}>{p?.Role || roleOf.get(n) || 'staff'}</td>
                     <td style={{ padding: '8px 6px' }}>
                       <span className={`pill ${online ? 'Approved' : ''}`}>{online ? 'Online' : 'Offline'}</span>
                     </td>

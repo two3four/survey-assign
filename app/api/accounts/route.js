@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { currentUser, hashPassword } from '@/lib/auth';
 import { addStaffAccount } from '@/lib/sheets';
-import { listStaffUsernames, usernameTaken } from '@/lib/users';
+import { listStaffUsernames, listAllAccounts, usernameTaken } from '@/lib/users';
 
 // Admin only. GET: list staff usernames. POST: { username, password } creates a staff account.
 export async function GET() {
   const me = currentUser();
   if (!me || me.role !== 'admin') return NextResponse.json({ error: 'Admins only' }, { status: 403 });
-  return NextResponse.json({ staff: await listStaffUsernames() });
+  return NextResponse.json({ staff: await listStaffUsernames(), accounts: await listAllAccounts() });
 }
 
 export async function POST(req) {
