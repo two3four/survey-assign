@@ -1,7 +1,45 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
-import { norm } from '@/lib/normalize';
+
+const panelStyle = {
+  position: 'absolute', top: '100%', left: 0, zIndex: 20, background: '#fff', color: '#1d2430',
+  border: '1px solid #c5ccd6', borderRadius: 6, padding: 8, minWidth: 240, maxHeight: 340,
+  overflow: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,.15)', fontWeight: 'normal',
+  textAlign: 'left', whiteSpace: 'normal',
+};
+
+function FilterPanel({ values, selected, onToggle, onSelectAll, onSelectNone, onClose }) {
+  const [search, setSearch] = useState('');
+  const shown = values.filter((v) => (v === '' ? '(blank)' : v).toLowerCase().includes(search.toLowerCase()));
+  return (
+    <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+      <input
+        style={{ width: '100%', marginTop: 0, marginBottom: 6, padding: 4 }}
+        placeholder="Search values"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <div className="row" style={{ marginBottom: 6 }}>
+        <button className="ghost small" onClick={onSelectAll}>Select all</button>
+        <button className="ghost small" onClick={onSelectNone}>None</button>
+        <button className="small" onClick={onClose}>Done</button>
+      </div>
+      {shown.map((v) => (
+        <label key={v || '__blank'} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '3px 0', fontWeight: 'normal' }}>
+          <input
+            type="checkbox"
+            style={{ width: 'auto', margin: 0 }}
+            checked={!selected || selected.has(v)}
+            onChange={() => onToggle(v)}
+          />
+          <span>{v === '' ? '(blank)' : v}</span>
+        </label>
+      ))}
+      {shown.length === 0 && <p style={{ fontSize: 13, color: '#667085' }}>No matching values</p>}
+    </div>
+  );
+}
 
 export default function Admin() {
   const [data, setData] = useState(null);
@@ -13,7 +51,8 @@ export default function Admin() {
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
   const [accMsg, setAccMsg] = useState('');
-  const [colFilters, setColFilters] = useState({});
+  const [colSel, setColSel] = useState({}); // column -> Set of selected values (absent = no filter)
+  const [openCol, setOpenCol] = useState(null);
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/records?status=${scope}`);
@@ -27,15 +66,39 @@ export default function Admin() {
 
   const records = data?.records || [];
   const cols = records[0] ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && k !== 'assignment') : [];
+
+  function valuesFor(c) {
+    return [...new Set(records.map((r) => String(r[c] ?? '')))].sort((a, b) => a.localeCompare(b));
+  }
+
   const visible = records.filter((r) =>
     (!q || JSON.stringify(r).includes(q)) &&
-    cols.every((c) => !colFilters[c] || norm(r[c]).includes(norm(colFilters[c])))
+    Object.entries(colSel).every(([c, set]) => set.has(String(r[c] ?? '')))
   );
 
-  function toggle(pid) {
+  function toggleValue(c, v) {
+    const all = valuesFor(c);
+    const cur = colSel[c] ? new Set(colSel[c]) : new Set(all);
+    if (cur.has(v)) cur.delete(v); else cur.add(v);
+    setColSel((prev) => {
+      const next = { ...prev };
+      if (all.every((x) => cur.has(x))) delete next[c]; else next[c] = cur;
+      return next;
+    });
+  }
+
+  function selectAll(c) {
+    setColSel((prev) => { const n = { ...prev }; delete n[c]; return n; });
+  }
+
+  function selectNone(c) {
+    setColSel((prev) => ({ ...prev, [c]: new Set() }));
+  }
+
+  function toggleRow(pid) {
     setSel((prev) => {
       const next = new Set(prev);
-      next.has(pid) ? next.delete(pid) : next.add(pid);
+      if (next.has(pid)) next.delete(pid); else next.add(pid);
       return next;
     });
   }
@@ -77,6 +140,8 @@ export default function Admin() {
     load();
   }
 
+  const activeFilters = Object.keys(colSel).length;
+
   return (
     <Shell title="Admin: survey assignments">
       <div className="card row">
@@ -85,7 +150,8 @@ export default function Admin() {
           <option value="all">All rows</option>
         </select>
         <input style={{ width: 260 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <span>{visible.length} row(s)</span>
+        <button className="ghost small" onClick={() => setColSel({})} disabled={!activeFilters}>Clear column filters</button>
+        <span>{visible.length} row(s){activeFilters ? ` · ${activeFilters} column filter(s) on` : ''}</span>
         <span style={{ marginLeft: 'auto' }} />
         <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
           {(data?.staff || []).map((s) => <option key={s} value={s}>{s}</option>)}
@@ -111,26 +177,34 @@ export default function Admin() {
             <thead>
               <tr>
                 <th></th>
-                {cols.map((c) => <th key={c}>{c}</th>)}
+                {cols.map((c) => (
+                  <th key={c} style={{ position: 'sticky' }}>
+                    <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                      <span>{c}</span>
+                      <button
+                        className="small ghost"
+                        style={colSel[c] ? { background: '#1d4e89', color: '#fff' } : {}}
+                        onClick={(e) => { e.stopPropagation(); setOpenCol(openCol === c ? null : c); }}
+                        title="Filter"
+                      >▾</button>
+                    </div>
+                    {openCol === c && (
+                      <FilterPanel
+                        values={valuesFor(c)}
+                        selected={colSel[c] || null}
+                        onToggle={(v) => toggleValue(c, v)}
+                        onSelectAll={() => selectAll(c)}
+                        onSelectNone={() => selectNone(c)}
+                        onClose={() => setOpenCol(null)}
+                      />
+                    )}
+                  </th>
+                ))}
                 <th>Assigned to</th>
                 <th>Workflow</th>
                 <th>Files</th>
                 <th>Geometry</th>
                 <th>Review</th>
-              </tr>
-              <tr>
-                <td><button className="ghost small" onClick={() => setColFilters({})}>Clear</button></td>
-                {cols.map((c) => (
-                  <td key={c}>
-                    <input
-                      style={{ width: 120, marginTop: 0, padding: 4 }}
-                      placeholder="filter"
-                      value={colFilters[c] || ''}
-                      onChange={(e) => setColFilters({ ...colFilters, [c]: e.target.value })}
-                    />
-                  </td>
-                ))}
-                <td colSpan={5}></td>
               </tr>
             </thead>
             <tbody>
@@ -140,7 +214,7 @@ export default function Admin() {
                 const files = (a?.Attachments || '').split('\n').filter(Boolean);
                 return (
                   <tr key={pid}>
-                    <td><input type="checkbox" style={{ width: 'auto' }} checked={sel.has(pid)} onChange={() => toggle(pid)} disabled={a?.Status === 'Approved'} /></td>
+                    <td><input type="checkbox" style={{ width: 'auto' }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={a?.Status === 'Approved'} /></td>
                     {cols.map((c) => <td key={c} className={c === 'Combined Details' || c === 'Khasra Number' ? 'wrap-cell' : ''}>{r[c]}</td>)}
                     <td>{a?.AssignedTo || '—'}</td>
                     <td>{a ? <span className={`pill ${a.Status}`}>{a.Status}</span> : <span className="pill">Unassigned</span>}{a?.ReviewNote && <div>Note: {a.ReviewNote}</div>}</td>
