@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { currentUser, staffUsers } from '@/lib/auth';
+import { currentUser } from '@/lib/auth';
 import { getAssignments, upsertAssignment } from '@/lib/sheets';
+import { listStaffUsernames } from '@/lib/users';
 
 // Admin only: { processIds: [...], assignedTo: "staffUsername" }
 export async function POST(req) {
@@ -8,8 +9,8 @@ export async function POST(req) {
   if (!me || me.role !== 'admin') return NextResponse.json({ error: 'Admins only' }, { status: 403 });
 
   const { processIds, assignedTo } = await req.json();
-  const staff = staffUsers().find((u) => u.username === assignedTo && u.role === 'staff');
-  if (!staff) return NextResponse.json({ error: 'Unknown staff user' }, { status: 400 });
+  const staff = await listStaffUsernames();
+  if (!staff.includes(assignedTo)) return NextResponse.json({ error: 'Unknown staff user' }, { status: 400 });
   if (!Array.isArray(processIds) || processIds.length === 0) {
     return NextResponse.json({ error: 'No records selected' }, { status: 400 });
   }
@@ -22,7 +23,7 @@ export async function POST(req) {
     if (prev?.Status === 'Approved') { skipped++; continue; }
     await upsertAssignment(pid, {
       ProcessID: String(pid),
-      AssignedTo: staff.username,
+      AssignedTo: assignedTo,
       AssignedAt: new Date().toISOString(),
       Status: 'Assigned',
     });

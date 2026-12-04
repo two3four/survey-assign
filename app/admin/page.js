@@ -9,6 +9,9 @@ export default function Admin() {
   const [sel, setSel] = useState(new Set());
   const [staffPick, setStaffPick] = useState('');
   const [msg, setMsg] = useState('');
+  const [newUser, setNewUser] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [accMsg, setAccMsg] = useState('');
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/records?status=${scope}`);
@@ -44,6 +47,21 @@ export default function Admin() {
     load();
   }
 
+  async function createAccount(e) {
+    e.preventDefault();
+    setAccMsg('');
+    const r = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: newUser, password: newPass }),
+    });
+    const d = await r.json();
+    if (!r.ok) { setAccMsg(d.error || 'Could not create account'); return; }
+    setAccMsg(`Created staff account "${d.username}"`);
+    setNewUser(''); setNewPass('');
+    load();
+  }
+
   async function review(pid, action) {
     const note = action === 'reject' ? (window.prompt('Reason for rejection?') || '') : '';
     await fetch('/api/review', {
@@ -70,6 +88,17 @@ export default function Admin() {
         <button disabled={!sel.size || !staffPick} onClick={assign}>Assign selected ({sel.size})</button>
       </div>
       {msg && <p className="ok">{msg}</p>}
+
+      <div className="card">
+        <strong>Staff accounts</strong>
+        <p style={{ fontSize: 13 }}>Current staff: {(data?.staff || []).join(', ') || 'none yet'}</p>
+        <form className="row" onSubmit={createAccount}>
+          <input style={{ width: 200 }} placeholder="Username" value={newUser} onChange={(e) => setNewUser(e.target.value)} />
+          <input style={{ width: 200 }} type="password" placeholder="Password (min 6)" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+          <button type="submit" disabled={!newUser || !newPass}>Create staff account</button>
+        </form>
+        {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}
+      </div>
 
       <div className="card table-wrap">
         {data === null ? <p>Loading…</p> : (
