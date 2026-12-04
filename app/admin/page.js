@@ -277,7 +277,7 @@ export default function Admin() {
   const [tab, setTab] = useState('assign');
   const [historyPid, setHistoryPid] = useState(null);
   // Quick filters: Unmapped = Mouza Mapping value such as "Unmapped Mouza", Assigned = staff already assigned.
-  const [quick, setQuick] = useState({ unmapped: true, assigned: true });
+  const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false });
   const [toast, setToast] = useState('');
 
   // Hidden columns are remembered in this browser until you show them again.
@@ -324,6 +324,7 @@ export default function Admin() {
   const visible = records.filter((r) =>
     (quick.assigned || !r.assignment?.AssignedTo) &&
     (quick.unmapped || !isMappingUnmapped(r)) &&
+    (!quick.inProgressOnly || r.assignment?.Status === 'In progress') &&
     (!q || JSON.stringify(r).includes(q)) &&
     Object.entries(colSel).every(([k, set]) => set.has(cellText(colByKey[k], r)))
   );
@@ -513,6 +514,9 @@ export default function Admin() {
               <button className={`chip ${quick.assigned ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, assigned: !p.assigned }))}>
                 {quick.assigned ? '✓' : '○'} Assigned
               </button>
+              <button className={`chip ${quick.inProgressOnly ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, inProgressOnly: !p.inProgressOnly }))}>
+                {quick.inProgressOnly ? '✓' : '○'} In progress
+              </button>
               <button className={`chip ${scope === 'pending' ? 'on' : ''}`} onClick={() => setScope((s) => (s === 'pending' ? 'all' : 'pending'))}>
                 {scope === 'pending' ? '✓' : '○'} Pending only
               </button>
@@ -529,8 +533,8 @@ export default function Admin() {
               <button className="chip only-desktop" onClick={(e) => openColumns(e.currentTarget)}>
                 Columns {shownCols.length}/{allCols.length} ▾
               </button>
-              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned) && (
-                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true }); }}>
+              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned || quick.inProgressOnly) && (
+                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true, inProgressOnly: false }); }}>
                   ✕ Clear filters
                 </button>
               )}
