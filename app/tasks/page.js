@@ -50,14 +50,15 @@ function SurveyCard({ r, onOpen, onStart, onBack }) {
   const phone = r['Owner Mobile NO'];
   const pid = r['Process ID'];
   const stop = (e) => e.stopPropagation();
+  const hold = !!r.notEligible && st === 'Assigned';
   return (
-    <div className="scard" onClick={onOpen}>
+    <div className={`scard${hold ? ' hold' : ''}`} onClick={onOpen}>
       <div className="row between nowrap">
         <div style={{ minWidth: 0 }}>
           <div className="mauza" dir="auto">{r['Mauza Name'] || '—'}</div>
           <div className="muted">Process ID <b style={{ color: '#1d2430' }}>{pid}</b></div>
         </div>
-        <span className={`pill ${st.replace(/\s+/g, '')}`}>{label}</span>
+        <span className={`pill ${hold ? 'Hold' : st.replace(/\s+/g, '')}`}>{hold ? 'Not eligible yet' : label}</span>
       </div>
       <div className="owner" dir="auto">{r['Owner Name']}</div>
       <div className="row" onClick={stop}>
@@ -66,7 +67,7 @@ function SurveyCard({ r, onOpen, onStart, onBack }) {
         {phone && <CopyButton text={phone} label="Copy phone" />}
       </div>
       <div className="row between" style={{ marginTop: 8 }} onClick={stop}>
-        {st === 'Assigned' && <button className="small" onClick={onStart}>▶ Start today</button>}
+        {st === 'Assigned' && !hold && <button className="small" onClick={onStart}>▶ Start today</button>}
         {st === 'In progress' && <button className="ghost small" onClick={onBack}>↩ Back to assigned</button>}
         {st !== 'Assigned' && st !== 'In progress' && <span />}
         <button className="ghost small" onClick={onOpen}>Open form →</button>
@@ -204,16 +205,24 @@ export default function Tasks() {
   const records = data?.records || null;
   const all = records || [];
   const me = data?.me?.username || '';
-  const toDo = all.filter((r) => ['Assigned', 'In progress'].includes(statusOf(r)));
+  const toDo = all.filter((r) => ['Assigned', 'In progress'].includes(statusOf(r)) && !r.notEligible);
+  // Order: In progress, then Assigned, then Not eligible yet at the bottom.
+  const rank = (r) => {
+    const st = statusOf(r);
+    if (st === 'In progress') return 0;
+    if (st === 'Assigned') return r.notEligible ? 2 : 1;
+    return 3;
+  };
   const count = (st) => all.filter((r) => statusOf(r) === st).length;
   const mauzas = [...new Set(all.map((r) => r['Mauza Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const submissions = all.filter((r) => SUBMITTED_STATES.includes(statusOf(r)));
   const base = view === 'all' ? all : submissions;
-  const list = base.filter((r) =>
+  const listFiltered = base.filter((r) =>
     (!mauza || r['Mauza Name'] === mauza) &&
     (view !== 'all' || status === 'all' || statusOf(r) === status) &&
     (!q || JSON.stringify(r).includes(q))
   );
+  const list = view === 'all' ? [...listFiltered].sort((a, b) => rank(a) - rank(b)) : listFiltered;
   const openRec = openPid ? all.find((r) => String(r['Process ID']) === openPid) : null;
   const filtersOn = !!(mauza || q || status !== 'all');
 
@@ -357,7 +366,8 @@ function RecordCard({ rec, onSaved }) {
 
   const approved = st === 'Approved';
   const waitingReview = st === 'Submitted' && resubmits >= 1;
-  const canUpload = !approved && !waitingReview;
+  const hold = !!rec.notEligible && st === 'Assigned';
+  const canUpload = !approved && !waitingReview && !hold;
   const canSubmit = !busy && canUpload && files.length === REQUIRED_SHOTS;
   const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && !['assignment', 'comments', 'history'].includes(k));
   const history = rec.history || [];
@@ -424,7 +434,9 @@ function RecordCard({ rec, onSaved }) {
         </div>
       </div>
 
-      {(st === 'Assigned' || st === 'In progress') && (
+      {hold && <p className="err">Not eligible yet. This survey opens for you when its status changes in the master sheet.</p>}
+
+      {(st === 'Assigned' || st === 'In progress') && !hold && (
         <div className="row" style={{ margin: '8px 0' }}>
           {st === 'Assigned'
             ? <button className="ghost" onClick={() => setProgress(true)}>▶ Mark as In progress</button>

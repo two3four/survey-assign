@@ -520,7 +520,7 @@ export default function Admin() {
   const [historyPid, setHistoryPid] = useState(null);
   const [detailPid, setDetailPid] = useState(null);
   // Quick filters: Unmapped = Mouza Mapping value such as "Unmapped Mouza", Assigned = staff already assigned.
-  const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false });
+  const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false });
   const [toast, setToast] = useState('');
 
   // Hidden columns are remembered in this browser until you show them again.
@@ -568,6 +568,7 @@ export default function Admin() {
     (quick.assigned || !r.assignment?.AssignedTo) &&
     (quick.unmapped || !isMappingUnmapped(r)) &&
     (!quick.inProgressOnly || r.assignment?.Status === 'In progress') &&
+    (!quick.notEligibleOnly || r.notEligible) &&
     (!q || JSON.stringify(r).includes(q)) &&
     Object.entries(colSel).every(([k, set]) => set.has(cellText(colByKey[k], r)))
   );
@@ -587,6 +588,7 @@ export default function Admin() {
     const a = r.assignment;
     if (!a?.AssignedTo) return { label: 'Unassigned', cls: '' };
     if (a.Status === 'In progress') return { label: 'In progress', cls: 'Inprogress' };
+    if (r.notEligible && (!a.Status || a.Status === 'Assigned')) return { label: 'Not eligible yet', cls: 'Hold' };
     if (!a.Status || a.Status === 'Assigned') return { label: 'Assigned', cls: 'Assigned' };
     return { label: a.Status, cls: a.Status };
   };
@@ -764,6 +766,9 @@ export default function Admin() {
               <button className={`chip ${quick.inProgressOnly ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, inProgressOnly: !p.inProgressOnly }))}>
                 {quick.inProgressOnly ? '✓' : '○'} In progress
               </button>
+              <button className={`chip ${quick.notEligibleOnly ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, notEligibleOnly: !p.notEligibleOnly }))}>
+                {quick.notEligibleOnly ? '✓' : '○'} Not eligible
+              </button>
               <button className={`chip ${scope === 'pending' ? 'on' : ''}`} onClick={() => setScope((s) => (s === 'pending' ? 'all' : 'pending'))}>
                 {scope === 'pending' ? '✓' : '○'} Pending only
               </button>
@@ -780,8 +785,8 @@ export default function Admin() {
               <button className="chip only-desktop" onClick={(e) => openColumns(e.currentTarget)}>
                 Columns {shownCols.length}/{allCols.length} ▾
               </button>
-              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned || quick.inProgressOnly) && (
-                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true, inProgressOnly: false }); }}>
+              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned || quick.inProgressOnly || quick.notEligibleOnly) && (
+                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false }); }}>
                   ✕ Clear filters
                 </button>
               )}

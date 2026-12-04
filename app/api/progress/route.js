@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
-import { getAssignments, upsertAssignment } from '@/lib/sheets';
+import { getAssignments, upsertAssignment, getMaster } from '@/lib/sheets';
+import { isNotEligible } from '@/lib/eligibility';
 
 // Staff only: { processId, inProgress }. Marks a survey you plan to work on today or tomorrow.
 export async function POST(req) {
@@ -11,6 +12,10 @@ export async function POST(req) {
   const a = (await getAssignments()).find((x) => String(x.ProcessID) === String(processId));
   if (!a || a.AssignedTo !== me.username) return NextResponse.json({ error: 'This survey is not assigned to you' }, { status: 403 });
 
+  if (inProgress) {
+    const m = (await getMaster()).find((x) => String(x['Process ID']) === String(processId));
+    if (m && isNotEligible(m)) return NextResponse.json({ error: 'Not eligible yet. The status is still GIS.' }, { status: 400 });
+  }
   const current = a.Status || 'Assigned';
   if (current !== 'Assigned' && current !== 'In progress') {
     return NextResponse.json({ error: `Survey is already ${current}` }, { status: 400 });

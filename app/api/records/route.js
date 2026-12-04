@@ -3,6 +3,7 @@ import { currentUser } from '@/lib/auth';
 import { getMaster, getAssignments, getComments, getSubmissions } from '@/lib/sheets';
 import { norm } from '@/lib/normalize';
 import { PENDING_STATUS } from '@/lib/config';
+import { isNotEligible } from '@/lib/eligibility';
 import { listStaffUsernames } from '@/lib/users';
 
 // Admin: every Master Sheet row (pending only by default, ?status=all for all).
@@ -41,6 +42,7 @@ export async function GET(req) {
       assignment: byId.get(pid) || null,
       comments: commentsById.get(pid) || [],
       history: historyById.get(pid) || [],
+      notEligible: isNotEligible(r),
     };
   });
 

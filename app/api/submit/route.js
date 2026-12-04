@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 import { currentUser } from '@/lib/auth';
-import { getAssignments, upsertAssignment, getSubmissions, addSubmission } from '@/lib/sheets';
+import { getAssignments, upsertAssignment, getSubmissions, addSubmission, getMaster } from '@/lib/sheets';
+import { isNotEligible } from '@/lib/eligibility';
 
 const REQUIRED_SHOTS = 3;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -20,6 +21,10 @@ export async function POST(req) {
   const a = assigns.find((x) => String(x.ProcessID) === pid);
   if (!a || a.AssignedTo !== me.username) {
     return NextResponse.json({ error: 'This record is not assigned to you' }, { status: 403 });
+  }
+  const m = (await getMaster()).find((x) => String(x['Process ID']) === pid);
+  if (m && isNotEligible(m)) {
+    return NextResponse.json({ error: 'Not eligible yet. This survey opens when its status changes.' }, { status: 409 });
   }
   if (a.Status === 'Approved') {
     return NextResponse.json({ error: 'Already approved' }, { status: 409 });
