@@ -449,7 +449,7 @@ function RecordCard({ rec, onSaved }) {
         </div>
       )}
 
-      {st === 'Rejected' && a.ReviewNote && <p className="err">Rejected by admin: {a.ReviewNote}</p>}
+      {st === 'Rejected' && a.ReviewNote && <p className="err">Rejected: {a.ReviewNote}</p>}
 
       <details style={{ margin: '8px 0' }}>
         <summary>All details</summary>

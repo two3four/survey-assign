@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
 import { upsertAssignment, decideLatest } from '@/lib/sheets';
 
-// Admin only: { processId, action: "approve" | "reject", note }
+// Two-step review.
+// - Admin: recommendation only. Recorded, but the survey stays Submitted.
+// - Reviewer: final. Sets the survey to Approved or Rejected.
+// Body: { processId, action: "approve" | "reject", note }
 export async function POST(req) {
   const me = currentUser();
   if (!me || (me.role !== 'admin' && me.role !== 'reviewer')) return NextResponse.json({ error: 'Reviewers and admins only' }, { status: 403 });
@@ -14,11 +17,19 @@ export async function POST(req) {
   const reviewedAt = new Date().toISOString();
   const reviewNote = action === 'reject' ? String(note || '') : '';
   const decision = action === 'approve' ? 'Approved' : 'Rejected';
-  await decideLatest(processId, { Decision: decision, ReviewNote: reviewNote, ReviewedAt: reviewedAt });
+
+  if (me.role === 'admin') {
+    const ok = await decideLatest(processId, { AdminDecision: decision, AdminNote: reviewNote, AdminAt: reviewedAt });
+    if (!ok) return NextResponse.json({ error: 'No submission to review' }, { status: 409 });
+    return NextResponse.json({ ok: true, final: false });
+  }
+
+  const ok = await decideLatest(processId, { Decision: decision, ReviewNote: reviewNote, ReviewedAt: reviewedAt });
+  if (!ok) return NextResponse.json({ error: 'No submission to review' }, { status: 409 });
   await upsertAssignment(processId, {
     Status: decision,
     ReviewNote: reviewNote,
     ReviewedAt: reviewedAt,
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, final: true });
 }

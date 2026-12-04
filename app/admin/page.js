@@ -96,14 +96,16 @@ function HistoryModal({ rec, onClose }) {
         {hist.slice().reverse().map((s) => {
           const shots = (s.Attachments || '').split('\n').filter(Boolean);
           const cls = s.Decision === 'Approved' ? 'Approved' : s.Decision === 'Rejected' ? 'Rejected' : 'Submitted';
+          const label = s.Decision || (s.AdminDecision ? `Admin ${s.AdminDecision.toLowerCase()} · waiting reviewer` : 'Waiting review');
           return (
             <div key={s._row} className="card" style={{ border: '1px solid #eaecf0', boxShadow: 'none' }}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
                 <strong>Round {s.Round}</strong>
-                <span className={`pill ${cls}`}>{s.Decision || 'Waiting review'}</span>
+                <span className={`pill ${cls}`}>{label}</span>
               </div>
               <div style={{ fontSize: 13 }}>By {s.Username} · submitted {fmt(s.SubmittedAt)}{s.ReviewedAt ? ` · reviewed ${fmt(s.ReviewedAt)}` : ''}</div>
               {s.Note && <div dir="auto" style={{ fontSize: 14, marginTop: 4 }}><b>Staff note:</b> {s.Note}</div>}
+              {s.AdminDecision && <div dir="auto" style={{ fontSize: 14 }}><b>Admin:</b> {s.AdminDecision}{s.AdminNote ? ` · ${s.AdminNote}` : ''}</div>}
               {s.ReviewNote && <div dir="auto" style={{ fontSize: 14, color: '#b42318' }}><b>Reject reason:</b> {s.ReviewNote}</div>}
               <div className="row" style={{ marginTop: 6 }}>
                 {shots.map((u, i) => (
@@ -482,7 +484,7 @@ function Dashboard() {
   );
 }
 
-function ReviewPanel({ records, onAction, onHistory }) {
+function ReviewPanel({ records, onAction, onHistory, isReviewer }) {
   const items = records.filter((r) => r.assignment?.Status === 'Submitted');
   if (!items.length) return <div className="card"><p>No submissions waiting for review.</p></div>;
   return (
@@ -490,6 +492,7 @@ function ReviewPanel({ records, onAction, onHistory }) {
       {items.map((r) => {
         const a = r.assignment;
         const pid = String(r['Process ID']);
+        const latest = (r.history || []).slice(-1)[0] || {};
         const shots = screenshots(r);
         return (
           <div className="card" key={pid}>
@@ -530,10 +533,26 @@ function ReviewPanel({ records, onAction, onHistory }) {
                 ))}
               </div>
             )}
+            {latest.AdminDecision && (
+              <div style={{ margin: '8px 0', padding: 8, background: '#eef4ff', borderRadius: 6, fontSize: 14 }}>
+                {isReviewer ? 'Admin recommends' : 'Your recommendation'}: <b>{latest.AdminDecision === 'Approved' ? 'Approve' : 'Reject'}</b>
+                {latest.AdminNote ? <span dir="auto"> · {latest.AdminNote}</span> : null}
+                {!isReviewer && <span> · waiting for the reviewer to decide</span>}
+              </div>
+            )}
             <div className="row">
               <button className="ghost" onClick={() => onHistory(pid)}>History ({(r.history || []).length})</button>
-              <button onClick={() => onAction(pid, 'approve')}>Approve</button>
-              <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
+              {isReviewer ? (
+                <>
+                  <button onClick={() => onAction(pid, 'approve')}>Approve</button>
+                  <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
+                </>
+              ) : (
+                <>
+                  <button className="ghost" onClick={() => onAction(pid, 'approve')}>Recommend approve</button>
+                  <button className="ghost danger" onClick={() => onAction(pid, 'reject')}>Recommend reject</button>
+                </>
+              )}
             </div>
           </div>
         );
@@ -773,7 +792,7 @@ export default function Admin() {
         )}
       </nav>
 
-      {tab === 'review' && <ReviewPanel records={records} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />}
+      {tab === 'review' && <ReviewPanel records={records} isReviewer={isReviewer} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />}
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'map' && <LiveMap />}
 
