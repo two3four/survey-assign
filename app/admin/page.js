@@ -514,6 +514,11 @@ export default function Admin() {
               <button className={`chip ${scope === 'pending' ? 'on' : ''}`} onClick={() => setScope((s) => (s === 'pending' ? 'all' : 'pending'))}>
                 {scope === 'pending' ? '✓' : '○'} Pending only
               </button>
+              {colByKey['Mauza Name'] && (
+                <button className={`chip ${colSel['Mauza Name'] ? 'on' : ''}`} onClick={(e) => openFilter('Mauza Name', e.currentTarget)}>
+                  Mauza{colSel['Mauza Name'] ? ` · ${colSel['Mauza Name'].size}` : ''} ▾
+                </button>
+              )}
               {colByKey['Status Name'] && (
                 <button className={`chip ${colSel['Status Name'] ? 'on' : ''}`} onClick={(e) => openFilter('Status Name', e.currentTarget)}>
                   Status Name{colSel['Status Name'] ? ` · ${colSel['Status Name'].size}` : ''} ▾
