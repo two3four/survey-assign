@@ -42,6 +42,47 @@ function FilterPanel({ pos, values, selected, onToggle, onSelectAll, onSelectNon
   );
 }
 
+function ReviewPanel({ records, onAction }) {
+  const items = records.filter((r) => r.assignment?.Status === 'Submitted');
+  if (!items.length) {
+    return <div className="card"><p>No submissions waiting for review.</p></div>;
+  }
+  return (
+    <div>
+      {items.map((r) => {
+        const a = r.assignment;
+        const pid = String(r['Process ID']);
+        const shots = (a.Attachments || '').split('\n').filter(Boolean);
+        return (
+          <div className="card" key={pid}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <div style={{ fontSize: 22, fontWeight: 'bold' }}>{r['Mauza Name']}</div>
+                <div>Process ID: <strong>{pid}</strong> · {r['Owner Name']} · {r['Owner Mobile NO']}</div>
+                <div style={{ fontSize: 13, color: '#667085' }}>
+                  Staff: {a.AssignedTo} · Submitted: {a.SubmittedAt ? new Date(a.SubmittedAt).toLocaleString() : '—'}
+                </div>
+              </div>
+              <span className="pill Submitted">Submitted</span>
+            </div>
+            <div className="row" style={{ margin: '12px 0' }}>
+              {shots.map((u, i) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer">
+                  <img src={u} alt={`Screenshot ${i + 1}`} style={{ height: 200, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                </a>
+              ))}
+            </div>
+            <div className="row">
+              <button onClick={() => onAction(pid, 'approve')}>Approve</button>
+              <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function Admin() {
   const [data, setData] = useState(null);
   const [scope, setScope] = useState('all');
@@ -54,6 +95,7 @@ export default function Admin() {
   const [accMsg, setAccMsg] = useState('');
   const [colSel, setColSel] = useState({}); // column -> Set of selected values (absent = no filter)
   const [openCol, setOpenCol] = useState(null);
+  const [tab, setTab] = useState('assign');
   const [pos, setPos] = useState({ top: 0, left: 0, maxH: 300 });
 
   const load = useCallback(async () => {
@@ -154,6 +196,7 @@ export default function Admin() {
   }
 
   const activeFilters = Object.keys(colSel).length;
+  const submittedCount = records.filter((r) => r.assignment?.Status === 'Submitted').length;
 
   function exportExcel() {
     const rows = visible.map((r) => {
@@ -176,6 +219,17 @@ export default function Admin() {
 
   return (
     <Shell title="Admin: survey assignments">
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className={tab === 'assign' ? '' : 'ghost'} onClick={() => setTab('assign')}>Assign & records</button>
+        <button className={tab === 'review' ? '' : 'ghost'} onClick={() => setTab('review')}>
+          Review submissions ({submittedCount})
+        </button>
+      </div>
+
+      {tab === 'review' ? (
+        <ReviewPanel records={records} onAction={review} />
+      ) : (
+      <>
       <div className="card row">
         <select style={{ width: 'auto' }} value={scope} onChange={(e) => setScope(e.target.value)}>
           <option value="pending">Pending (Status Name filter)</option>
@@ -274,6 +328,8 @@ export default function Admin() {
           </table>
         )}
       </div>
+      </>
+      )}
     </Shell>
   );
 }
