@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Shell from '@/components/Shell';
+import useHeartbeat from '@/components/useHeartbeat';
 
 const REQUIRED_SHOTS = 3;
 const SUBMITTED_STATES = ['Submitted', 'Rejected', 'Approved'];
@@ -177,6 +178,7 @@ function Drawer({ title, onClose, children }) {
 }
 
 export default function Tasks() {
+  useHeartbeat();
   const [view, setView] = useState('all');
   const [data, setData] = useState(null);
   const [mauza, setMauza] = useState('');

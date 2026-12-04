@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
+import useHeartbeat from '@/components/useHeartbeat';
 
 const LocationMap = dynamic(() => import('@/components/LocationMap'), {
   ssr: false,
@@ -607,7 +608,77 @@ function ReviewPanel({ records, onAction, onHistory, onReload, isReviewer }) {
   );
 }
 
+const ONLINE_MS = 3 * 60 * 1000;
+
+function ago(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hr ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+
+// Live status for every account: online if the last heartbeat is within 3 minutes.
+function PresenceTable({ staffNames }) {
+  const [rows, setRows] = useState(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    let alive = true;
+    async function pull() {
+      const r = await fetch('/api/presence');
+      if (r.ok && alive) setRows((await r.json()).presence || []);
+      if (alive) setNow(Date.now());
+    }
+    pull();
+    const t = setInterval(pull, 30000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  const byName = new Map((rows || []).map((r) => [r.Username, r]));
+  const names = [...new Set([...(staffNames || []), ...(rows || []).map((r) => r.Username)])].sort();
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>Live status. Online means seen in the last 3 minutes.</div>
+      {rows === null && <p className="muted">Loading…</p>}
+      {rows !== null && (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead>
+              <tr style={{ textAlign: 'left', borderBottom: '1px solid #eaecf0' }}>
+                <th style={{ padding: '8px 6px' }}>User</th>
+                <th style={{ padding: '8px 6px' }}>Role</th>
+                <th style={{ padding: '8px 6px' }}>Status</th>
+                <th style={{ padding: '8px 6px' }}>Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {names.map((n) => {
+                const p = byName.get(n);
+                const seen = p?.LastSeen ? Date.parse(p.LastSeen) : 0;
+                const online = seen && now - seen < ONLINE_MS;
+                return (
+                  <tr key={n} style={{ borderBottom: '1px solid #f2f4f7' }}>
+                    <td style={{ padding: '8px 6px' }}><b>{n}</b></td>
+                    <td style={{ padding: '8px 6px' }}>{p?.Role || 'staff'}</td>
+                    <td style={{ padding: '8px 6px' }}>
+                      <span className={`pill ${online ? 'Approved' : ''}`}>{online ? 'Online' : 'Offline'}</span>
+                    </td>
+                    <td style={{ padding: '8px 6px' }}>
+                      {seen ? <>{fmt(p.LastSeen)} <span className="muted">· {ago(now - seen)}</span></> : <span className="muted">Never signed in</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Admin() {
+  useHeartbeat();
   const [data, setData] = useState(null);
   const [scope, setScope] = useState('all');
   const [q, setQ] = useState('');
@@ -846,6 +917,7 @@ export default function Admin() {
       {tab === 'staff' && (
         <div className="card">
           <h3 className="h">Staff accounts</h3>
+          <PresenceTable staffNames={data?.staff} />
           <div className="row" style={{ marginBottom: 12 }}>
             {(data?.staff || []).map((s) => <span key={s} className="pill">{s}</span>)}
             {!(data?.staff || []).length && <span className="muted">No staff yet</span>}
