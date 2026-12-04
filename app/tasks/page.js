@@ -38,75 +38,202 @@ async function shrink(file) {
   }
 }
 
+const statusOf = (r) => r.assignment?.Status || 'Assigned';
+const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+const karachiHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+
+// Compact survey card: the numbers staff need, one tap to open the full form.
+function SurveyCard({ r, onOpen, onStart }) {
+  const st = statusOf(r);
+  const label = st === 'Assigned' ? 'Assigned' : st;
+  const phone = r['Owner Mobile NO'];
+  const pid = r['Process ID'];
+  const stop = (e) => e.stopPropagation();
+  return (
+    <div className="scard" onClick={onOpen}>
+      <div className="row between nowrap">
+        <div style={{ minWidth: 0 }}>
+          <div className="mauza" dir="auto">{r['Mauza Name'] || '—'}</div>
+          <div className="muted">Process ID <b style={{ color: '#1d2430' }}>{pid}</b></div>
+        </div>
+        <span className={`pill ${st.replace(/\s+/g, '')}`}>{label}</span>
+      </div>
+      <div className="owner" dir="auto">{r['Owner Name']}</div>
+      <div className="row" onClick={stop}>
+        {phone && <a className="tel" href={`tel:0${phone}`}>📞 0{phone}</a>}
+        <CopyButton text={pid} label="Copy ID" />
+        {phone && <CopyButton text={phone} label="Copy phone" />}
+      </div>
+      <div className="row between" style={{ marginTop: 8 }} onClick={stop}>
+        {st === 'Assigned' ? <button className="small" onClick={onStart}>▶ Start today</button> : <span />}
+        <button className="ghost small" onClick={onOpen}>Open form →</button>
+      </div>
+    </div>
+  );
+}
+
+function Drawer({ title, onClose, children }) {
+  return (
+    <>
+      <div className="drawer-back" onClick={onClose} />
+      <div className="drawer" role="dialog" aria-label={title}>
+        <div className="row between nowrap" style={{ marginBottom: 10 }}>
+          <strong dir="auto" style={{ fontSize: 17 }}>{title}</strong>
+          <button className="ghost small" onClick={onClose}>✕ Close</button>
+        </div>
+        {children}
+      </div>
+    </>
+  );
+}
+
 export default function Tasks() {
   const [view, setView] = useState('all');
-  const [records, setRecords] = useState(null);
+  const [data, setData] = useState(null);
   const [mauza, setMauza] = useState('');
   const [status, setStatus] = useState('all');
+  const [q, setQ] = useState('');
+  const [openPid, setOpenPid] = useState(null);
+  const [msg, setMsg] = useState('');
+  const [reminderOff, setReminderOff] = useState(true);
 
   const load = useCallback(async () => {
     const r = await fetch('/api/records');
     if (r.status === 401) { window.location.href = '/login'; return; }
     const d = await r.json();
-    setRecords(d.records);
+    setData(d);
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setReminderOff(localStorage.getItem(`staff.reminder.${todayKey()}`) === '1'); }, []);
 
-  // A row with no saved status is still in progress.
-  const statusOf = (r) => r.assignment?.Status || 'Assigned';
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(''), 3500);
+    return () => clearTimeout(t);
+  }, [msg]);
+
+  const records = data?.records || null;
   const all = records || [];
-  const mauzas = [...new Set(all.map((r) => r['Mauza Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const me = data?.me?.username || '';
+  const toDo = all.filter((r) => ['Assigned', 'In progress'].includes(statusOf(r)));
   const count = (st) => all.filter((r) => statusOf(r) === st).length;
+  const mauzas = [...new Set(all.map((r) => r['Mauza Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const submissions = all.filter((r) => SUBMITTED_STATES.includes(statusOf(r)));
-  const shown = all.filter((r) =>
-    (!mauza || r['Mauza Name'] === mauza) && (status === 'all' || statusOf(r) === status)
+  const base = view === 'all' ? all : submissions;
+  const list = base.filter((r) =>
+    (!mauza || r['Mauza Name'] === mauza) &&
+    (view !== 'all' || status === 'all' || statusOf(r) === status) &&
+    (!q || JSON.stringify(r).includes(q))
   );
-  const list = view === 'all' ? shown : submissions;
+  const openRec = openPid ? all.find((r) => String(r['Process ID']) === openPid) : null;
+  const filtersOn = !!(mauza || q || status !== 'all');
+
+  function dismissReminder() {
+    localStorage.setItem(`staff.reminder.${todayKey()}`, '1');
+    setReminderOff(true);
+  }
+
+  async function start(pid) {
+    const r = await fetch('/api/progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: String(pid), inProgress: true }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setMsg(r.ok ? 'Marked In progress' : d.error || 'Could not update');
+    load();
+  }
+
+  const chips = [
+    ['all', 'All', all.length],
+    ['Assigned', 'Not started', count('Assigned')],
+    ['In progress', 'In progress', count('In progress')],
+    ['Submitted', 'Waiting review', count('Submitted')],
+    ['Rejected', 'Rejected', count('Rejected')],
+    ['Approved', 'Approved', count('Approved')],
+  ];
 
   return (
     <Shell title="My surveys">
-      <div className="row" style={{ marginBottom: 12 }}>
-        <button className={view === 'all' ? '' : 'ghost'} onClick={() => setView('all')}>All my surveys</button>
-        <button className={view === 'submissions' ? '' : 'ghost'} onClick={() => setView('submissions')}>
-          My submissions ({submissions.length})
+      <nav className="tabs">
+        <button className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>All my surveys</button>
+        <button className={view === 'submissions' ? 'on' : ''} onClick={() => setView('submissions')}>
+          My submissions{submissions.length ? <span className="badge">{submissions.length}</span> : null}
         </button>
-      </div>
+      </nav>
 
-      {records === null && <p>Loading…</p>}
-      {records?.length === 0 && <p>No surveys assigned to you yet.</p>}
+      {records === null && <div className="card muted">Loading your surveys…</div>}
+      {records?.length === 0 && <div className="card muted">No surveys assigned to you yet.</div>}
+
+      {records?.length > 0 && !reminderOff && karachiHour() >= 9 && toDo.length > 0 && (
+        <div className="reminder">
+          <div style={{ fontSize: 18, fontWeight: 700 }}>Good morning{me ? `, ${me}` : ''} ☀️</div>
+          <div style={{ marginTop: 4 }}>Time to go for a survey. You have <b>{toDo.length}</b> to do.</div>
+          <div className="muted" style={{ marginTop: 4 }}>Tap <b>▶ Start today</b> on the surveys you will visit today or tomorrow.</div>
+          <button className="ghost small" style={{ marginTop: 10 }} onClick={dismissReminder}>Got it</button>
+        </div>
+      )}
 
       {records?.length > 0 && view === 'all' && (
-        <div className="card row">
-          <label style={{ margin: 0 }}>Mauza
-            <select style={{ width: 'auto', marginTop: 4 }} value={mauza} onChange={(e) => setMauza(e.target.value)}>
+        <div className="stats">
+          {[['To do', toDo.length, ''], ['Not started', count('Assigned'), 'Assigned'], ['In progress', count('In progress'), 'InProgress'],
+            ['Waiting review', count('Submitted'), 'Submitted'], ['Approved', count('Approved'), 'Approved'], ['Rejected', count('Rejected'), 'Rejected']]
+            .map(([l, v, c]) => (
+              <div key={l} className={`stat ${c}`}><span>{l}</span><b>{v}</b></div>
+            ))}
+        </div>
+      )}
+
+      {records?.length > 0 && (
+        <div className="card toolbar">
+          <input className="search" placeholder="Search mauza, owner, Process ID…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {view === 'all' && (
+            <div className="chips">
+              {chips.map(([v, l, n]) => (
+                <button key={v} className={`chip ${status === v ? 'on' : ''}`} onClick={() => setStatus(v)}>
+                  {l} · {n}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="row between" style={{ marginTop: 6 }}>
+            <select style={{ width: 'auto', minWidth: 160 }} value={mauza} onChange={(e) => setMauza(e.target.value)}>
               <option value="">All mauzas</option>
               {mauzas.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
-          </label>
-          <label style={{ margin: 0 }}>Status
-            <select style={{ width: 'auto', marginTop: 4 }} value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="all">All ({all.length})</option>
-              <option value="Assigned">Assigned, not started ({count('Assigned')})</option>
-              <option value="In progress">In progress ({count('In progress')})</option>
-              <option value="Submitted">Submitted ({count('Submitted')})</option>
-              <option value="Rejected">Rejected ({count('Rejected')})</option>
-              <option value="Approved">Approved ({count('Approved')})</option>
-            </select>
-          </label>
-          <span style={{ marginLeft: 'auto' }}>Showing {shown.length} of {all.length}</span>
-          <button className="ghost small" onClick={() => { setMauza(''); setStatus('all'); }}>Reset</button>
+            <div className="row">
+              <span className="muted">{list.length} of {base.length}</span>
+              {filtersOn && <button className="ghost small" onClick={() => { setMauza(''); setStatus('all'); setQ(''); }}>Reset</button>}
+            </div>
+          </div>
         </div>
       )}
 
       {view === 'submissions' && records?.length > 0 && (
-        <p style={{ fontSize: 13, color: '#667085' }}>
-          What you submitted, with the admin's decision. A submitted survey can be resubmitted once while it waits for review. A rejected survey can be resubmitted.
+        <p className="muted" style={{ margin: '0 2px 10px' }}>
+          What you submitted and the admin's decision. A submitted survey can be resubmitted once while it waits for review. A rejected survey can be resubmitted.
         </p>
       )}
 
-      {records?.length > 0 && list.length === 0 && <p>No surveys match these filters.</p>}
-      {list.map((r) => <RecordCard key={r['Process ID']} rec={r} onSaved={load} />)}
+      {records?.length > 0 && list.length === 0 && <div className="card muted">No surveys match these filters.</div>}
+
+      {list.map((r) => (
+        <SurveyCard
+          key={r['Process ID']}
+          r={r}
+          onOpen={() => setOpenPid(String(r['Process ID']))}
+          onStart={() => start(r['Process ID'])}
+        />
+      ))}
+
+      {openRec && (
+        <Drawer title={`${openRec['Mauza Name'] || 'Survey'} · ${openRec['Process ID']}`} onClose={() => setOpenPid(null)}>
+          <RecordCard rec={openRec} onSaved={load} />
+        </Drawer>
+      )}
+
+      {msg && <div className="toast">{msg}</div>}
     </Shell>
   );
 }
