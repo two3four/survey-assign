@@ -10,11 +10,11 @@ const panelStyle = {
   textAlign: 'left', whiteSpace: 'normal',
 };
 
-function FilterPanel({ values, selected, onToggle, onSelectAll, onSelectNone, onClose }) {
+function FilterPanel({ pos, values, selected, onToggle, onSelectAll, onSelectNone, onClose }) {
   const [search, setSearch] = useState('');
   const shown = values.filter((v) => (v === '' ? '(blank)' : v).toLowerCase().includes(search.toLowerCase()));
   return (
-    <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+    <div style={{ ...panelStyle, position: 'fixed', top: pos.top, left: pos.left, maxHeight: pos.maxH }} onClick={(e) => e.stopPropagation()}>
       <input
         style={{ width: '100%', marginTop: 0, marginBottom: 6, padding: 4 }}
         placeholder="Search values"
@@ -54,6 +54,7 @@ export default function Admin() {
   const [accMsg, setAccMsg] = useState('');
   const [colSel, setColSel] = useState({}); // column -> Set of selected values (absent = no filter)
   const [openCol, setOpenCol] = useState(null);
+  const [pos, setPos] = useState({ top: 0, left: 0, maxH: 300 });
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/records?status=${scope}`);
@@ -94,6 +95,17 @@ export default function Admin() {
 
   function selectNone(c) {
     setColSel((prev) => ({ ...prev, [c]: new Set() }));
+  }
+
+  function openFilter(c, el) {
+    if (openCol === c) { setOpenCol(null); return; }
+    const r = el.getBoundingClientRect();
+    setPos({
+      top: r.bottom + 4,
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 260)),
+      maxH: Math.max(160, window.innerHeight - r.bottom - 16),
+    });
+    setOpenCol(c);
   }
 
   function toggleRow(pid) {
@@ -193,6 +205,21 @@ export default function Admin() {
         {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}
       </div>
 
+      {openCol && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 19 }} onClick={() => setOpenCol(null)} />
+          <FilterPanel
+            pos={pos}
+            values={valuesFor(openCol)}
+            selected={colSel[openCol] || null}
+            onToggle={(v) => toggleValue(openCol, v)}
+            onSelectAll={() => selectAll(openCol)}
+            onSelectNone={() => selectNone(openCol)}
+            onClose={() => setOpenCol(null)}
+          />
+        </>
+      )}
+
       <div className="card table-wrap">
         {data === null ? <p>Loading…</p> : (
           <table>
@@ -200,26 +227,16 @@ export default function Admin() {
               <tr>
                 <th></th>
                 {cols.map((c) => (
-                  <th key={c} style={{ position: 'sticky' }}>
+                  <th key={c}>
                     <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
                       <span>{c}</span>
                       <button
                         className="small ghost"
                         style={colSel[c] ? { background: '#1d4e89', color: '#fff' } : {}}
-                        onClick={(e) => { e.stopPropagation(); setOpenCol(openCol === c ? null : c); }}
+                        onClick={(e) => openFilter(c, e.currentTarget)}
                         title="Filter"
                       >▾</button>
                     </div>
-                    {openCol === c && (
-                      <FilterPanel
-                        values={valuesFor(c)}
-                        selected={colSel[c] || null}
-                        onToggle={(v) => toggleValue(c, v)}
-                        onSelectAll={() => selectAll(c)}
-                        onSelectNone={() => selectNone(c)}
-                        onClose={() => setOpenCol(null)}
-                      />
-                    )}
                   </th>
                 ))}
                 <th>Assigned to</th>
