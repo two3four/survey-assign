@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
-import { parseKml, parsePasted } from '@/lib/geo';
+
+const REQUIRED_SHOTS = 3;
 
 function CopyButton({ text, label = 'Copy' }) {
   const [done, setDone] = useState(false);
@@ -17,6 +18,23 @@ function CopyButton({ text, label = 'Copy' }) {
       {done ? 'Copied' : label}
     </button>
   );
+}
+
+// Shrinks a phone photo so three of them stay under the upload limit.
+async function shrink(file) {
+  if (!file.type.startsWith('image/')) return file;
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+    return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
 }
 
 export default function Tasks() {
@@ -44,18 +62,12 @@ function RecordCard({ rec, onSaved }) {
   const a = rec.assignment || {};
   const pid = rec['Process ID'];
   const [files, setFiles] = useState([]);
-  const [geo, setGeo] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
 
-  const kmlCount = files.filter((f) => /\.kml$/i.test(f.name)).length;
-  const imgCount = files.filter((f) => f.type.startsWith('image/')).length;
-  const pastedPts = parsePasted(geo).length;
-  const filesOk = imgCount >= 2 || kmlCount === 1;
-  const geoOk = kmlCount === 1 || pastedPts >= 3;
   const locked = a.Status === 'Approved';
-  const canSubmit = !busy && !locked && filesOk && geoOk;
+  const canSubmit = !busy && !locked && files.length === REQUIRED_SHOTS;
   const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && k !== 'assignment');
   const prevFiles = (a.Attachments || '').split('\n').filter(Boolean);
 
@@ -63,27 +75,36 @@ function RecordCard({ rec, onSaved }) {
     setBusy(true); setErr(''); setOk('');
     const fd = new FormData();
     fd.append('processId', pid);
-    fd.append('geometry', geo);
-    files.forEach((f) => fd.append('files', f));
+    for (const f of files) fd.append('files', await shrink(f));
     const r = await fetch('/api/submit', { method: 'POST', body: fd });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setErr(d.error || 'Submit failed'); return; }
     setOk('Submitted for checking');
-    setFiles([]); setGeo('');
+    setFiles([]);
     onSaved();
   }
 
   return (
     <div className="card">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div>
+          <div style={{ fontSize: 12, color: '#667085' }}>Mauza</div>
+          <div className="row">
+            <strong style={{ fontSize: 22 }}>{rec['Mauza Name'] || '—'}</strong>
+            <CopyButton text={rec['Mauza Name']} label="Copy mauza" />
+          </div>
+        </div>
+        <span className={`pill ${a.Status || ''}`}>{a.Status || 'Not submitted'}</span>
+      </div>
+
+      <div className="row" style={{ margin: '12px 0' }}>
         <div className="row">
-          <strong>Process ID: {pid}</strong>
+          <span>Process ID: <strong>{pid}</strong></span>
           <CopyButton text={pid} label="Copy ID" />
-          <span className={`pill ${a.Status || ''}`}>{a.Status || 'Not submitted'}</span>
         </div>
         <div className="row">
-          <strong>{rec['Owner Name']}</strong>
+          <span>{rec['Owner Name']}: <strong>{rec['Owner Mobile NO']}</strong></span>
           <CopyButton text={rec['Owner Mobile NO']} label="Copy phone" />
           <a href={`tel:${rec['Owner Mobile NO']}`}>Call</a>
         </div>
@@ -91,30 +112,26 @@ function RecordCard({ rec, onSaved }) {
 
       {a.ReviewNote && <p className="err">Rejected: {a.ReviewNote}</p>}
 
-      <div className="grid" style={{ margin: '12px 0' }}>
-        {fields.map((k) => <div key={k}><b>{k}</b>{rec[k] || '—'}</div>)}
-      </div>
-      <div className="row" style={{ marginBottom: 8 }}>
-        <CopyButton text={rec['Owner CNIC']} label="Copy CNIC" />
-        <CopyButton text={rec['Khasra Number']} label="Copy Khasra" />
-      </div>
+      <details style={{ margin: '8px 0' }}>
+        <summary>All details</summary>
+        <div className="grid" style={{ marginTop: 10 }}>
+          {fields.map((k) => <div key={k}><b>{k}</b>{rec[k] || '—'}</div>)}
+        </div>
+      </details>
 
       {prevFiles.length > 0 && (
-        <p>Submitted files: {prevFiles.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>File {i + 1}</a>)}</p>
+        <p>Submitted screenshots: {prevFiles.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>Shot {i + 1}</a>)}</p>
       )}
 
       {locked ? <p className="ok">Approved. No further action needed.</p> : (
         <div>
-          <label>Screenshots (min 2) or one KML file
-            <input type="file" multiple accept="image/*,.kml" onChange={(e) => setFiles(Array.from(e.target.files || []))} />
+          <label>Screenshots ({REQUIRED_SHOTS} required)
+            <input type="file" multiple accept="image/*" onChange={(e) => setFiles(Array.from(e.target.files || []))} />
           </label>
-          <p style={{ fontSize: 13 }}>Attached: {imgCount} screenshot(s), {kmlCount} KML</p>
-          <label>Geometry: lat,lng per line (min 3 points). Not needed if a KML is attached.
-            <textarea value={geo} onChange={(e) => setGeo(e.target.value)} placeholder={'31.9712,72.6101\n31.9720,72.6120\n31.9705,72.6130'} disabled={kmlCount === 1} />
-          </label>
-          <p style={{ fontSize: 13 }}>Points entered: {kmlCount === 1 ? 'from KML' : pastedPts}</p>
+          <p style={{ fontSize: 13, color: files.length === REQUIRED_SHOTS ? '#067647' : '#667085' }}>
+            {files.length} of {REQUIRED_SHOTS} selected
+          </p>
           <button disabled={!canSubmit} onClick={submit}>{busy ? 'Submitting…' : 'Submit for checking'}</button>
-          {!canSubmit && !busy && <p style={{ fontSize: 13, color: '#667085' }}>Needs 2 screenshots or 1 KML, plus geometry.</p>}
           {err && <p className="err">{err}</p>}
           {ok && <p className="ok">{ok}</p>}
         </div>

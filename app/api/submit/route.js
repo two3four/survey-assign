@@ -2,19 +2,17 @@ import { NextResponse } from 'next/server';
 import { put } from '@vercel/blob';
 import { currentUser } from '@/lib/auth';
 import { getAssignments, upsertAssignment } from '@/lib/sheets';
-import { parseKml, parsePasted } from '@/lib/geo';
 
+const REQUIRED_SHOTS = 3;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
-// Staff submits for one assigned record.
-// Rule: (at least 2 screenshots OR 1 KML) AND geometry (KML coordinates or >= 3 pasted lat,lng points).
+// Staff submits exactly 3 screenshots for one assigned record. No KML or geometry.
 export async function POST(req) {
   const me = currentUser();
   if (!me) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
   const fd = await req.formData();
   const pid = String(fd.get('processId') || '');
-  const geometryText = String(fd.get('geometry') || '');
   const files = fd.getAll('files').filter((f) => typeof f === 'object' && f.size > 0);
 
   const assigns = await getAssignments();
@@ -26,30 +24,18 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Already approved' }, { status: 409 });
   }
 
-  const kmls = files.filter((f) => /\.kml$/i.test(f.name));
-  const images = files.filter((f) => f.type.startsWith('image/'));
-
-  if (kmls.length > 1) return NextResponse.json({ error: 'Attach only one KML file' }, { status: 400 });
-  if (files.some((f) => !kmls.includes(f) && !images.includes(f))) {
-    return NextResponse.json({ error: 'Only images and one KML file are allowed' }, { status: 400 });
+  if (files.some((f) => !f.type.startsWith('image/'))) {
+    return NextResponse.json({ error: 'Only image files are allowed' }, { status: 400 });
+  }
+  if (files.length !== REQUIRED_SHOTS) {
+    return NextResponse.json({ error: `Attach exactly ${REQUIRED_SHOTS} screenshots` }, { status: 400 });
   }
   if (files.some((f) => f.size > MAX_FILE_BYTES)) {
     return NextResponse.json({ error: 'Each file must be under 4 MB' }, { status: 400 });
   }
-  if (images.length < 2 && kmls.length === 0) {
-    return NextResponse.json({ error: 'Attach at least 2 screenshots or 1 KML file' }, { status: 400 });
-  }
-
-  const points = kmls.length ? parseKml(await kmls[0].text()) : parsePasted(geometryText);
-  if (points.length < 3) {
-    return NextResponse.json(
-      { error: 'Geometry needs at least 3 valid lat,lng points, or a KML with coordinates' },
-      { status: 400 },
-    );
-  }
 
   const urls = [];
-  for (const f of [...kmls, ...images]) {
+  for (const f of files) {
     const safe = f.name.replace(/[^\w.-]+/g, '_');
     const blob = await put(`survey/${pid}/${safe}`, f, { access: 'public', addRandomSuffix: true });
     urls.push(blob.url);
@@ -57,11 +43,11 @@ export async function POST(req) {
 
   await upsertAssignment(pid, {
     Status: 'Submitted',
-    Geometry: points.map((p) => p.join(',')).join(';'),
+    Geometry: '',
     Attachments: urls.join('\n'),
     SubmittedAt: new Date().toISOString(),
     ReviewNote: '',
   });
 
-  return NextResponse.json({ ok: true, points: points.length, files: urls.length });
+  return NextResponse.json({ ok: true, files: urls.length });
 }
