@@ -87,7 +87,8 @@ export default function Tasks() {
           <label style={{ margin: 0 }}>Status
             <select style={{ width: 'auto', marginTop: 4 }} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="all">All ({all.length})</option>
-              <option value="Assigned">In progress ({count('Assigned')})</option>
+              <option value="Assigned">Assigned, not started ({count('Assigned')})</option>
+              <option value="In progress">In progress ({count('In progress')})</option>
               <option value="Submitted">Submitted ({count('Submitted')})</option>
               <option value="Rejected">Rejected ({count('Rejected')})</option>
               <option value="Approved">Approved ({count('Approved')})</option>
@@ -123,6 +124,18 @@ function RecordCard({ rec, onSaved }) {
   const [comment, setComment] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentErr, setCommentErr] = useState('');
+
+  async function setProgress(on) {
+    setErr(''); setOk('');
+    const r = await fetch('/api/progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, inProgress: on }),
+    });
+    const d = await r.json();
+    if (!r.ok) { setErr(d.error || 'Could not update'); return; }
+    onSaved();
+  }
 
   const approved = st === 'Approved';
   const waitingReview = st === 'Submitted' && resubmits >= 1;
@@ -177,7 +190,7 @@ function RecordCard({ rec, onSaved }) {
         </div>
         <div className="row">
           {resubmits > 0 && <span className="pill">Resubmitted</span>}
-          <span className={`pill ${st}`}>{st === 'Assigned' ? 'In progress' : st}</span>
+          <span className={`pill ${st.replace(/\s+/g, '')}`}>{st}</span>
         </div>
       </div>
 
@@ -192,6 +205,15 @@ function RecordCard({ rec, onSaved }) {
           <a href={`tel:${rec['Owner Mobile NO']}`}>Call</a>
         </div>
       </div>
+
+      {(st === 'Assigned' || st === 'In progress') && (
+        <div className="row" style={{ margin: '8px 0' }}>
+          {st === 'Assigned'
+            ? <button className="ghost" onClick={() => setProgress(true)}>▶ Mark as In progress</button>
+            : <button className="ghost" onClick={() => setProgress(false)}>Back to Assigned</button>}
+          <span style={{ fontSize: 13, color: '#667085' }}>Mark only the surveys you plan to work on today or tomorrow.</span>
+        </div>
+      )}
 
       {st === 'Rejected' && a.ReviewNote && <p className="err">Rejected by admin: {a.ReviewNote}</p>}
 

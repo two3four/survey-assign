@@ -49,10 +49,11 @@ td.wrap-cell { white-space: normal; max-width: 260px; word-break: break-all; }
 .tabs button { flex: 1; background: transparent; color: #344054; font-weight: 600; padding: 10px 12px; white-space: nowrap; border-radius: 8px; }
 .tabs button.on { background: #fff; color: #1d4e89; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .badge { display: inline-block; margin-left: 6px; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: #f79009; color: #fff; font-size: 12px; }
-.stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .stat { background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #c5ccd6; }
 .stat span { display: block; font-size: 12px; color: #667085; }
 .stat b { font-size: 22px; }
+.stat.InProgress { border-color: #14b8a6; } .pill.Inprogress { background: #ccfbf1; }
 .stat.Assigned { border-color: #2e90fa; } .stat.Submitted { border-color: #f79009; }
 .stat.Approved { border-color: #12b76a; } .stat.Rejected { border-color: #f04438; }
 .toolbar .search { font-size: 15px; padding: 11px 12px; margin: 0 0 10px; border-radius: 8px; }

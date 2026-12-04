@@ -17,7 +17,7 @@ export async function GET() {
   const statusOf = (a) => a.Status || 'Assigned';
   const isDay = (iso, key) => !!iso && dayKey(iso) === key;
 
-  const totals = { Assigned: 0, Submitted: 0, Approved: 0, Rejected: 0 };
+  const totals = { Assigned: 0, 'In progress': 0, Submitted: 0, Approved: 0, Rejected: 0 };
   assigns.forEach((a) => { if (totals[statusOf(a)] !== undefined) totals[statusOf(a)]++; });
 
   const pending = master.filter((r) => norm(r['Status Name']).includes(norm(PENDING_STATUS))).length;
@@ -39,6 +39,7 @@ export async function GET() {
       username: u,
       total: mine.length,
       Assigned: count('Assigned'),
+      'In progress': count('In progress'),
       Submitted: count('Submitted'),
       Approved: count('Approved'),
       Rejected: count('Rejected'),

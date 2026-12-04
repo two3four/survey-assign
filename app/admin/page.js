@@ -149,7 +149,8 @@ function Dashboard() {
         <StatCard label="Submitted today" value={d.submittedToday} />
         <StatCard label="Reviewed today" value={d.reviewedToday} />
         <StatCard label="Waiting for review" value={d.totals.Submitted} />
-        <StatCard label="In progress" value={d.totals.Assigned} />
+        <StatCard label="Assigned, not started" value={d.totals.Assigned} />
+        <StatCard label="In progress" value={d.totals['In progress']} />
         <StatCard label="Approved" value={d.totals.Approved} />
         <StatCard label="Rejected" value={d.totals.Rejected} />
         <StatCard label="Pending in master sheet" value={d.pending} sub="Status Name = pending" />
@@ -179,14 +180,14 @@ function Dashboard() {
           <thead>
             <tr>
               <th>Staff</th><th>Assigned today</th><th>Submitted today</th><th>Total assigned</th>
-              <th>In progress</th><th>Waiting review</th><th>Approved</th><th>Rejected</th>
+              <th>Not started</th><th>In progress</th><th>Waiting review</th><th>Approved</th><th>Rejected</th>
             </tr>
           </thead>
           <tbody>
             {d.perStaff.map((x) => (
               <tr key={x.username}>
                 <td>{x.username}</td><td>{x.assignedToday}</td><td>{x.submittedToday}</td><td>{x.total}</td>
-                <td>{x.Assigned}</td><td>{x.Submitted}</td><td>{x.Approved}</td><td>{x.Rejected}</td>
+                <td>{x.Assigned}</td><td>{x['In progress']}</td><td>{x.Submitted}</td><td>{x.Approved}</td><td>{x.Rejected}</td>
               </tr>
             ))}
             {d.perStaff.length === 0 && <tr><td colSpan={8}>No staff accounts yet.</td></tr>}
@@ -340,7 +341,8 @@ export default function Admin() {
   const stage = (r) => {
     const a = r.assignment;
     if (!a?.AssignedTo) return { label: 'Unassigned', cls: '' };
-    if (a.Status === 'Assigned' || !a.Status) return { label: 'In progress', cls: 'Assigned' };
+    if (a.Status === 'In progress') return { label: 'In progress', cls: 'Inprogress' };
+    if (!a.Status || a.Status === 'Assigned') return { label: 'Assigned', cls: 'Assigned' };
     return { label: a.Status, cls: a.Status };
   };
   const counts = records.reduce((acc, r) => { const l = stage(r).label; acc[l] = (acc[l] || 0) + 1; return acc; }, {});
@@ -388,7 +390,7 @@ export default function Admin() {
 
   // A row can be selected if it is unassigned (to assign) or still in progress (to unassign).
   const isUnassigned = (r) => !r.assignment?.AssignedTo;
-  const isInProgress = (r) => r.assignment?.AssignedTo && r.assignment.Status === 'Assigned';
+  const isInProgress = (r) => r.assignment?.AssignedTo && ['Assigned', 'In progress'].includes(r.assignment.Status || 'Assigned');
   const selectable = (r) => isUnassigned(r) || isInProgress(r);
   const visibleSelectable = visible.filter(selectable).map((r) => String(r['Process ID']));
   const allVisibleSelected = visibleSelectable.length > 0 && visibleSelectable.every((p) => sel.has(p));
@@ -495,7 +497,7 @@ export default function Admin() {
       {tab === 'assign' && (
         <>
           <div className="stats">
-            {[['Total', records.length, ''], ['Unassigned', counts.Unassigned || 0, ''], ['In progress', counts['In progress'] || 0, 'Assigned'],
+            {[['Total', records.length, ''], ['Unassigned', counts.Unassigned || 0, ''], ['Assigned', counts.Assigned || 0, 'Assigned'], ['In progress', counts['In progress'] || 0, 'InProgress'],
               ['Submitted', counts.Submitted || 0, 'Submitted'], ['Approved', counts.Approved || 0, 'Approved'], ['Rejected', counts.Rejected || 0, 'Rejected']]
               .map(([l, v, c]) => (
                 <div key={l} className={`stat ${c}`}><span>{l}</span><b>{v}</b></div>
