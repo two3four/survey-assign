@@ -40,6 +40,7 @@ async function shrink(file) {
 
 const statusOf = (r) => r.assignment?.Status || 'Assigned';
 const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+const greeting = (h) => (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
 const karachiHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
 
 // Compact survey card: the numbers staff need, one tap to open the full form.
@@ -168,7 +169,7 @@ export default function Tasks() {
 
       {records?.length > 0 && !reminderOff && karachiHour() >= 9 && toDo.length > 0 && (
         <div className="reminder">
-          <div style={{ fontSize: 18, fontWeight: 700 }}>Good morning{me ? `, ${me}` : ''} ☀️</div>
+          <div style={{ fontSize: 18, fontWeight: 700 }}>{greeting(karachiHour())}{me ? `, ${me}` : ''} ☀️</div>
           <div style={{ marginTop: 4 }}>Time to go for a survey. You have <b>{toDo.length}</b> to do.</div>
           <div className="muted" style={{ marginTop: 4 }}>Tap <b>▶ Start today</b> on the surveys you will visit today or tomorrow.</div>
           <button className="ghost small" style={{ marginTop: 10 }} onClick={dismissReminder}>Got it</button>
