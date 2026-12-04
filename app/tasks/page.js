@@ -44,7 +44,7 @@ const greeting = (h) => (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : '
 const karachiHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
 
 // Compact survey card: the numbers staff need, one tap to open the full form.
-function SurveyCard({ r, onOpen, onStart }) {
+function SurveyCard({ r, onOpen, onStart, onBack }) {
   const st = statusOf(r);
   const label = st === 'Assigned' ? 'Assigned' : st;
   const phone = r['Owner Mobile NO'];
@@ -66,7 +66,9 @@ function SurveyCard({ r, onOpen, onStart }) {
         {phone && <CopyButton text={phone} label="Copy phone" />}
       </div>
       <div className="row between" style={{ marginTop: 8 }} onClick={stop}>
-        {st === 'Assigned' ? <button className="small" onClick={onStart}>▶ Start today</button> : <span />}
+        {st === 'Assigned' && <button className="small" onClick={onStart}>▶ Start today</button>}
+        {st === 'In progress' && <button className="ghost small" onClick={onBack}>↩ Back to assigned</button>}
+        {st !== 'Assigned' && st !== 'In progress' && <span />}
         <button className="ghost small" onClick={onOpen}>Open form →</button>
       </div>
     </div>
@@ -135,14 +137,14 @@ export default function Tasks() {
     setReminderOff(true);
   }
 
-  async function start(pid) {
+  async function setProgress(pid, on) {
     const r = await fetch('/api/progress', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ processId: String(pid), inProgress: true }),
+      body: JSON.stringify({ processId: String(pid), inProgress: on }),
     });
     const d = await r.json().catch(() => ({}));
-    setMsg(r.ok ? 'Marked In progress' : d.error || 'Could not update');
+    setMsg(r.ok ? (on ? 'Marked In progress' : 'Moved back to Assigned') : d.error || 'Could not update');
     load();
   }
 
@@ -224,7 +226,8 @@ export default function Tasks() {
           key={r['Process ID']}
           r={r}
           onOpen={() => setOpenPid(String(r['Process ID']))}
-          onStart={() => start(r['Process ID'])}
+          onStart={() => setProgress(r['Process ID'], true)}
+          onBack={() => setProgress(r['Process ID'], false)}
         />
       ))}
 
