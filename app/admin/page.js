@@ -472,6 +472,15 @@ export default function Admin() {
               <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={quick.assigned} onChange={() => setQuick((p) => ({ ...p, assigned: !p.assigned }))} />
               Assigned
             </label>
+            {colByKey['Status Name'] && (
+              <button
+                className="ghost small"
+                style={colSel['Status Name'] ? { background: '#1d4e89', color: '#fff' } : {}}
+                onClick={(e) => openFilter('Status Name', e.currentTarget)}
+              >
+                Status Name{colSel['Status Name'] ? ` (${colSel['Status Name'].size} selected)` : ''} ▾
+              </button>
+            )}
             <button className="ghost small" onClick={(e) => openColumns(e.currentTarget)}>
               Columns ({shownCols.length}/{allCols.length})
             </button>
