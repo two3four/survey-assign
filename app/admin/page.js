@@ -225,7 +225,7 @@ export default function Admin() {
   useEffect(() => { load(); }, [load]);
 
   const records = data?.records || [];
-  const cols = records[0] ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && k !== 'assignment') : [];
+  const cols = records[0] ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && k !== 'assignment' && k !== 'comments') : [];
 
   function valuesFor(c) {
     return [...new Set(records.map((r) => String(r[c] ?? '')))].sort((a, b) => a.localeCompare(b));
