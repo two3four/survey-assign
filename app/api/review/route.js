@@ -5,7 +5,7 @@ import { upsertAssignment, decideLatest } from '@/lib/sheets';
 // Admin only: { processId, action: "approve" | "reject", note }
 export async function POST(req) {
   const me = currentUser();
-  if (!me || me.role !== 'admin') return NextResponse.json({ error: 'Admins only' }, { status: 403 });
+  if (!me || (me.role !== 'admin' && me.role !== 'reviewer')) return NextResponse.json({ error: 'Reviewers and admins only' }, { status: 403 });
 
   const { processId, action, note } = await req.json();
   if (!processId || !['approve', 'reject'].includes(action)) {

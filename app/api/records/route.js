@@ -46,8 +46,11 @@ export async function GET(req) {
     };
   });
 
-  if (me.role !== 'admin') {
+  if (me.role === 'staff') {
     rows = rows.filter((r) => r.assignment && r.assignment.AssignedTo === me.username);
+  } else if (me.role === 'reviewer') {
+    // Reviewers see only surveys that have a staff member (assigned, in progress, submitted, reviewed).
+    rows = rows.filter((r) => r.assignment && r.assignment.AssignedTo);
   } else if (scope === 'pending') {
     const target = norm(PENDING_STATUS);
     rows = rows.filter((r) => norm(r['Status Name']).includes(target));

@@ -15,7 +15,7 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Comment must be 1 to 500 characters' }, { status: 400 });
   }
 
-  if (me.role !== 'admin') {
+  if (me.role !== 'admin' && me.role !== 'reviewer') {
     const a = (await getAssignments()).find((x) => String(x.ProcessID) === pid);
     if (!a || a.AssignedTo !== me.username) {
       return NextResponse.json({ error: 'This record is not assigned to you' }, { status: 403 });

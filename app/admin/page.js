@@ -551,6 +551,7 @@ export default function Admin() {
   const [msg, setMsg] = useState('');
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
+  const [newRole, setNewRole] = useState('staff');
   const [accMsg, setAccMsg] = useState('');
   const [colSel, setColSel] = useState({});
   const [openCol, setOpenCol] = useState(null);
@@ -680,7 +681,9 @@ export default function Admin() {
   // A row can be selected if it is unassigned (to assign) or still in progress (to unassign).
   const isUnassigned = (r) => !r.assignment?.AssignedTo;
   const isInProgress = (r) => r.assignment?.AssignedTo && ['Assigned', 'In progress'].includes(r.assignment.Status || 'Assigned');
-  const selectable = (r) => isUnassigned(r) || isInProgress(r);
+  // Reviewers can't assign or unassign, so no row can be selected for them.
+  const isReviewer = data?.me?.role === 'reviewer';
+  const selectable = (r) => !isReviewer && (isUnassigned(r) || isInProgress(r));
   const visibleSelectable = visible.filter(selectable).map((r) => String(r['Process ID']));
   const allVisibleSelected = visibleSelectable.length > 0 && visibleSelectable.every((p) => sel.has(p));
   const selectedRecs = records.filter((r) => sel.has(String(r['Process ID'])));
@@ -726,7 +729,7 @@ export default function Admin() {
     const r = await fetch('/api/accounts', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: newUser, password: newPass }),
+      body: JSON.stringify({ username: newUser, password: newPass, role: newRole }),
     });
     const d = await r.json();
     if (!r.ok) { setAccMsg(d.error || 'Could not create account'); return; }
@@ -761,9 +764,13 @@ export default function Admin() {
         <button className={tab === 'review' ? 'on' : ''} onClick={() => { setTab('review'); load(); }}>
           Review{submittedCount ? <span className="badge">{submittedCount}</span> : null}
         </button>
-        <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => setTab('dashboard')}>Dashboard</button>
-        <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>Live map</button>
-        <button className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff</button>
+        {!isReviewer && (
+          <>
+            <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => setTab('dashboard')}>Dashboard</button>
+            <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>Live map</button>
+            <button className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff</button>
+          </>
+        )}
       </nav>
 
       {tab === 'review' && <ReviewPanel records={records} onAction={review} onHistory={(pid) => setHistoryPid(pid)} />}
@@ -781,6 +788,12 @@ export default function Admin() {
           <form onSubmit={createAccount} style={{ maxWidth: 420 }}>
             <label>Username<input value={newUser} onChange={(e) => setNewUser(e.target.value)} placeholder="e.g. ahmed" /></label>
             <label>Password<input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="At least 6 characters" /></label>
+            <label>Role
+              <select value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                <option value="staff">Staff: gets surveys, submits screenshots</option>
+                <option value="reviewer">Reviewer: approves or rejects only</option>
+              </select>
+            </label>
             <button type="submit" disabled={!newUser || !newPass}>Create staff account</button>
           </form>
           {accMsg && <p className={accMsg.startsWith('Created') ? 'ok' : 'err'}>{accMsg}</p>}

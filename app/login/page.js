@@ -16,7 +16,7 @@ export default function Login() {
     });
     if (!r.ok) { setErr('Wrong username or password'); return; }
     const d = await r.json();
-    window.location.href = d.role === 'admin' ? '/admin' : '/tasks';
+    window.location.href = d.role === 'staff' ? '/tasks' : '/admin';
   }
 
   return (
