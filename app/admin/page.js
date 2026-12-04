@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
+import * as XLSX from 'xlsx';
 
 const panelStyle = {
   position: 'absolute', top: '100%', left: 0, zIndex: 20, background: '#fff', color: '#1d2430',
@@ -142,6 +143,25 @@ export default function Admin() {
 
   const activeFilters = Object.keys(colSel).length;
 
+  function exportExcel() {
+    const rows = visible.map((r) => {
+      const o = {};
+      cols.forEach((c) => (o[c] = r[c]));
+      const a = r.assignment || {};
+      o['Assigned To'] = a.AssignedTo || '';
+      o['Workflow Status'] = a.Status || 'Unassigned';
+      o['Submitted At'] = a.SubmittedAt || '';
+      o['Review Note'] = a.ReviewNote || '';
+      o['Attachments'] = (a.Attachments || '').split('\n').filter(Boolean).join(' | ');
+      o['Geometry'] = a.Geometry || '';
+      return o;
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Survey assignments');
+    XLSX.writeFile(wb, `survey-assignments-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+
   return (
     <Shell title="Admin: survey assignments">
       <div className="card row">
@@ -151,6 +171,8 @@ export default function Admin() {
         </select>
         <input style={{ width: 260 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="ghost small" onClick={() => setColSel({})} disabled={!activeFilters}>Clear column filters</button>
+        <button className="ghost small" onClick={load}>Refresh</button>
+        <button className="small" onClick={exportExcel} disabled={!visible.length}>Download Excel ({visible.length})</button>
         <span>{visible.length} row(s){activeFilters ? ` · ${activeFilters} column filter(s) on` : ''}</span>
         <span style={{ marginLeft: 'auto' }} />
         <select style={{ width: 'auto' }} value={staffPick} onChange={(e) => setStaffPick(e.target.value)}>
