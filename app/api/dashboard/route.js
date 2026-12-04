@@ -9,7 +9,7 @@ import { dayKey } from '@/lib/dates';
 // Admin only: progress numbers for the dashboard (company time).
 export async function GET() {
   const me = currentUser();
-  if (!me || me.role !== 'admin') return NextResponse.json({ error: 'Admins only' }, { status: 403 });
+  if (!me || (me.role !== 'admin' && me.role !== 'reviewer')) return NextResponse.json({ error: 'Admins and reviewers only' }, { status: 403 });
 
   const [master, assigns, staff] = await Promise.all([getMaster(), getAssignments(), listStaffUsernames()]);
   const now = new Date();

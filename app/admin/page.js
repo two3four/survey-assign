@@ -783,9 +783,9 @@ export default function Admin() {
         <button className={tab === 'review' ? 'on' : ''} onClick={() => { setTab('review'); load(); }}>
           Review{submittedCount ? <span className="badge">{submittedCount}</span> : null}
         </button>
+        <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => setTab('dashboard')}>Dashboard</button>
         {!isReviewer && (
           <>
-            <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => setTab('dashboard')}>Dashboard</button>
             <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>Live map</button>
             <button className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Staff</button>
           </>
@@ -868,10 +868,12 @@ export default function Admin() {
             </div>
             {!mappingKey && records.length > 0 && <p className="err">Unmapped filter: no Mouza Mapping column found</p>}
             <div className="row between">
-              <label className="selall">
-                <input type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectable.length} onChange={toggleAllVisible} />
-                Select all shown ({visibleSelectable.length})
-              </label>
+              {isReviewer ? <span /> : (
+                <label className="selall">
+                  <input type="checkbox" checked={allVisibleSelected} disabled={!visibleSelectable.length} onChange={toggleAllVisible} />
+                  Select all shown ({visibleSelectable.length})
+                </label>
+              )}
               <div className="row">
                 <span className="muted">{visible.length} of {records.length}</span>
                 <button className="ghost small" onClick={load} title="Reload from sheet">↻ Refresh</button>
@@ -892,7 +894,7 @@ export default function Admin() {
                 <div key={pid} className={`scard ${sel.has(pid) ? 'picked' : ''}`} onClick={() => setDetailPid(pid)}>
                   <div className="row between nowrap">
                     <div className="row nowrap" style={{ minWidth: 0 }}>
-                      <input type="checkbox" checked={sel.has(pid)} disabled={!can} onChange={() => toggleRow(pid)} onClick={(e) => e.stopPropagation()} />
+                      {!isReviewer && <input type="checkbox" checked={sel.has(pid)} disabled={!can} onChange={() => toggleRow(pid)} onClick={(e) => e.stopPropagation()} />}
                       <div style={{ minWidth: 0 }}>
                         <div className="mauza" dir="auto">{r['Mauza Name']}</div>
                         <div className="muted">#{r['Sr #']} · {pid}</div>
@@ -932,7 +934,7 @@ export default function Admin() {
                   <thead>
                     <tr>
                       <th className="s1">
-                        <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={allVisibleSelected} disabled={!visibleSelectable.length} onChange={toggleAllVisible} />
+                        {!isReviewer && <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={allVisibleSelected} disabled={!visibleSelectable.length} onChange={toggleAllVisible} />}
                       </th>
                       {shownCols.map((c) => (
                         <th key={c.key} className={c.key === 'Process ID' ? 's3' : ''}>
@@ -956,7 +958,7 @@ export default function Admin() {
                       return (
                         <tr key={pid} className={sel.has(pid) ? 'picked' : ''}>
                           <td className="s1">
-                            <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={!selectable(r)} />
+                            {!isReviewer && <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={!selectable(r)} />}
                           </td>
                           {shownCols.map((c) => (
                             <td key={c.key} className={[c.key === 'Process ID' ? 's3' : '', WRAP.includes(c.key) ? 'wrap-cell' : ''].join(' ')}>
@@ -969,8 +971,8 @@ export default function Admin() {
                               <button className="small ghost" onClick={() => setHistoryPid(pid)}>History ({(r.history || []).length})</button>
                               {a?.Status === 'Submitted' && (
                                 <>
-                                  <button className="small" onClick={() => review(pid, 'approve')}>Approve</button>
-                                  <button className="small danger" onClick={() => review(pid, 'reject')}>Reject</button>
+                                  <button className="small" onClick={() => review(pid, 'approve')}>{isReviewer ? 'Approve' : 'Recommend approve'}</button>
+                                  <button className="small danger" onClick={() => review(pid, 'reject')}>{isReviewer ? 'Reject' : 'Recommend reject'}</button>
                                 </>
                               )}
                             </div>
