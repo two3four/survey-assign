@@ -1,21 +1,34 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
-import { getMaster, getAssignments } from '@/lib/sheets';
+import { getMaster, getAssignments, getComments } from '@/lib/sheets';
 import { norm } from '@/lib/normalize';
 import { PENDING_STATUS } from '@/lib/config';
 import { listStaffUsernames } from '@/lib/users';
 
 // Admin: every Master Sheet row (pending only by default, ?status=all for all).
-// Staff: only rows assigned to them.
+// Staff: only rows assigned to them. Each row carries its comments.
 export async function GET(req) {
   const me = currentUser();
   if (!me) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
   const scope = new URL(req.url).searchParams.get('status') || 'pending';
-  const [master, assigns, staff] = await Promise.all([getMaster(), getAssignments(), listStaffUsernames()]);
+  const [master, assigns, staff, comments] = await Promise.all([
+    getMaster(), getAssignments(), listStaffUsernames(), getComments(),
+  ]);
   const byId = new Map(assigns.map((a) => [String(a.ProcessID), a]));
+  const commentsById = new Map();
+  comments
+    .sort((a, b) => String(a.At).localeCompare(String(b.At)))
+    .forEach((c) => {
+      const list = commentsById.get(c.ProcessID) || [];
+      list.push(c);
+      commentsById.set(c.ProcessID, list);
+    });
 
-  let rows = master.map((r) => ({ ...r, assignment: byId.get(String(r['Process ID'])) || null }));
+  let rows = master.map((r) => {
+    const pid = String(r['Process ID']);
+    return { ...r, assignment: byId.get(pid) || null, comments: commentsById.get(pid) || [] };
+  });
 
   if (me.role !== 'admin') {
     rows = rows.filter((r) => r.assignment && r.assignment.AssignedTo === me.username);

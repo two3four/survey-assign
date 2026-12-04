@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
 
 const REQUIRED_SHOTS = 3;
+const SUBMITTED_STATES = ['Submitted', 'Rejected', 'Approved'];
 
 function CopyButton({ text, label = 'Copy' }) {
   const [done, setDone] = useState(false);
@@ -38,6 +39,7 @@ async function shrink(file) {
 }
 
 export default function Tasks() {
+  const [view, setView] = useState('all');
   const [records, setRecords] = useState(null);
   const [mauza, setMauza] = useState('');
   const [status, setStatus] = useState('all');
@@ -56,16 +58,25 @@ export default function Tasks() {
   const all = records || [];
   const mauzas = [...new Set(all.map((r) => r['Mauza Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const count = (st) => all.filter((r) => statusOf(r) === st).length;
+  const submissions = all.filter((r) => SUBMITTED_STATES.includes(statusOf(r)));
   const shown = all.filter((r) =>
     (!mauza || r['Mauza Name'] === mauza) && (status === 'all' || statusOf(r) === status)
   );
+  const list = view === 'all' ? shown : submissions;
 
   return (
-    <Shell title="My assigned surveys">
+    <Shell title="My surveys">
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className={view === 'all' ? '' : 'ghost'} onClick={() => setView('all')}>All my surveys</button>
+        <button className={view === 'submissions' ? '' : 'ghost'} onClick={() => setView('submissions')}>
+          My submissions ({submissions.length})
+        </button>
+      </div>
+
       {records === null && <p>Loading…</p>}
       {records?.length === 0 && <p>No surveys assigned to you yet.</p>}
 
-      {records?.length > 0 && (
+      {records?.length > 0 && view === 'all' && (
         <div className="card row">
           <label style={{ margin: 0 }}>Mauza
             <select style={{ width: 'auto', marginTop: 4 }} value={mauza} onChange={(e) => setMauza(e.target.value)}>
@@ -87,8 +98,14 @@ export default function Tasks() {
         </div>
       )}
 
-      {records?.length > 0 && shown.length === 0 && <p>No surveys match these filters.</p>}
-      {shown.map((r) => <RecordCard key={r['Process ID']} rec={r} onSaved={load} />)}
+      {view === 'submissions' && records?.length > 0 && (
+        <p style={{ fontSize: 13, color: '#667085' }}>
+          What you submitted, with the admin's decision. A submitted survey can be resubmitted once while it waits for review. A rejected survey can be resubmitted.
+        </p>
+      )}
+
+      {records?.length > 0 && list.length === 0 && <p>No surveys match these filters.</p>}
+      {list.map((r) => <RecordCard key={r['Process ID']} rec={r} onSaved={load} />)}
     </Shell>
   );
 }
@@ -96,16 +113,23 @@ export default function Tasks() {
 function RecordCard({ rec, onSaved }) {
   const a = rec.assignment || {};
   const pid = rec['Process ID'];
+  const st = a.Status || 'Assigned';
+  const resubmits = Number(a.Resubmits || 0);
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
+  const [comment, setComment] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentErr, setCommentErr] = useState('');
 
-  const locked = a.Status === 'Approved';
-  const waiting = a.Status === 'Submitted';
-  const canSubmit = !busy && !locked && files.length === REQUIRED_SHOTS;
-  const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && k !== 'assignment');
+  const approved = st === 'Approved';
+  const waitingReview = st === 'Submitted' && resubmits >= 1;
+  const canUpload = !approved && !waitingReview;
+  const canSubmit = !busy && canUpload && files.length === REQUIRED_SHOTS;
+  const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && k !== 'assignment' && k !== 'comments');
   const prevFiles = (a.Attachments || '').split('\n').filter(Boolean);
+  const comments = rec.comments || [];
 
   async function submit() {
     setBusy(true); setErr(''); setOk('');
@@ -116,8 +140,24 @@ function RecordCard({ rec, onSaved }) {
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setErr(d.error || `Submit failed (server error ${r.status}). Tell the admin.`); return; }
-    setOk('Submitted for checking');
+    setOk(st === 'Submitted' ? 'Resubmitted for checking' : 'Submitted for checking');
     setFiles([]);
+    onSaved();
+  }
+
+  async function addComment() {
+    const text = comment.trim();
+    if (!text) return;
+    setCommentBusy(true); setCommentErr('');
+    const r = await fetch('/api/comments', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, text }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setCommentBusy(false);
+    if (!r.ok) { setCommentErr(d.error || `Could not save comment (${r.status})`); return; }
+    setComment('');
     onSaved();
   }
 
@@ -131,7 +171,10 @@ function RecordCard({ rec, onSaved }) {
             <CopyButton text={rec['Mauza Name']} label="Copy mauza" />
           </div>
         </div>
-        <span className={`pill ${a.Status || ''}`}>{a.Status || 'Not submitted'}</span>
+        <div className="row">
+          {resubmits > 0 && <span className="pill">Resubmitted</span>}
+          <span className={`pill ${st}`}>{st === 'Assigned' ? 'In progress' : st}</span>
+        </div>
       </div>
 
       <div className="row" style={{ margin: '12px 0' }}>
@@ -146,7 +189,7 @@ function RecordCard({ rec, onSaved }) {
         </div>
       </div>
 
-      {a.ReviewNote && <p className="err">Rejected: {a.ReviewNote}</p>}
+      {st === 'Rejected' && a.ReviewNote && <p className="err">Rejected by admin: {a.ReviewNote}</p>}
 
       <details style={{ margin: '8px 0' }}>
         <summary>All details</summary>
@@ -156,22 +199,51 @@ function RecordCard({ rec, onSaved }) {
       </details>
 
       {prevFiles.length > 0 && (
-        <p>Submitted screenshots: {prevFiles.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>Shot {i + 1}</a>)}</p>
+        <p>Your screenshots: {prevFiles.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>Shot {i + 1}</a>)}</p>
       )}
 
-      {locked ? <p className="ok">Approved. No further action needed.</p> : waiting ? <p className="ok">Submitted. Waiting for admin review.</p> : (
+      {approved && <p className="ok">Approved. No further action needed.</p>}
+      {waitingReview && <p className="ok">Submitted. Waiting for admin review. Your one resubmission is used.</p>}
+
+      {canUpload && (
         <div>
+          {st === 'Submitted' && <p style={{ fontSize: 13 }}>Submitted. You can resubmit once if you need to correct the screenshots.</p>}
           <label>Screenshots ({REQUIRED_SHOTS} required)
             <input type="file" multiple accept="image/*" onChange={(e) => setFiles(Array.from(e.target.files || []))} />
           </label>
           <p style={{ fontSize: 13, color: files.length === REQUIRED_SHOTS ? '#067647' : '#667085' }}>
             {files.length} of {REQUIRED_SHOTS} selected
           </p>
-          <button disabled={!canSubmit} onClick={submit}>{busy ? 'Submitting…' : 'Submit for checking'}</button>
+          <button disabled={!canSubmit} onClick={submit}>
+            {busy ? 'Submitting…' : st === 'Submitted' ? 'Resubmit once' : 'Submit for checking'}
+          </button>
           {err && <p className="err">{err}</p>}
           {ok && <p className="ok">{ok}</p>}
         </div>
       )}
+
+      <div style={{ marginTop: 14, borderTop: '1px solid #eaecf0', paddingTop: 10 }}>
+        <strong style={{ fontSize: 14 }}>Comments</strong>
+        {comments.length === 0 && <p style={{ fontSize: 13, color: '#667085' }}>No comments yet.</p>}
+        {comments.map((c) => (
+          <div key={c._row} style={{ fontSize: 14, margin: '6px 0' }}>
+            <b>{c.Username}</b>{' '}
+            <span style={{ fontSize: 12, color: '#667085' }}>{new Date(c.At).toLocaleString()}</span>
+            <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
+          </div>
+        ))}
+        <textarea
+          dir="auto"
+          placeholder="Write a comment (English, Urdu or Roman Urdu)"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          style={{ minHeight: 60 }}
+        />
+        <button className="small" disabled={!comment.trim() || commentBusy} onClick={addComment}>
+          {commentBusy ? 'Saving…' : 'Add comment'}
+        </button>
+        {commentErr && <p className="err">{commentErr}</p>}
+      </div>
     </div>
   );
 }

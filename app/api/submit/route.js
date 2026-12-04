@@ -6,7 +6,8 @@ import { getAssignments, upsertAssignment } from '@/lib/sheets';
 const REQUIRED_SHOTS = 3;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
-// Staff submits exactly 3 screenshots for one assigned record. No KML or geometry.
+// Staff submits exactly 3 screenshots for one assigned record.
+// A submitted survey can be resubmitted once; a rejected one can be resubmitted.
 export async function POST(req) {
   const me = currentUser();
   if (!me) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
@@ -22,6 +23,9 @@ export async function POST(req) {
   }
   if (a.Status === 'Approved') {
     return NextResponse.json({ error: 'Already approved' }, { status: 409 });
+  }
+  if (a.Status === 'Submitted' && Number(a.Resubmits || 0) >= 1) {
+    return NextResponse.json({ error: 'You already used your one resubmission. Waiting for admin review.' }, { status: 409 });
   }
 
   if (files.some((f) => !f.type.startsWith('image/'))) {
@@ -41,12 +45,14 @@ export async function POST(req) {
     urls.push(blob.url);
   }
 
+  const resubmits = a.Status === 'Submitted' ? Number(a.Resubmits || 0) + 1 : Number(a.Resubmits || 0);
   await upsertAssignment(pid, {
     Status: 'Submitted',
     Geometry: '',
     Attachments: urls.join('\n'),
     SubmittedAt: new Date().toISOString(),
     ReviewNote: '',
+    Resubmits: String(resubmits),
   });
 
   return NextResponse.json({ ok: true, files: urls.length });

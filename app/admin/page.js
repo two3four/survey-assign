@@ -63,7 +63,10 @@ function ReviewPanel({ records, onAction }) {
                   Staff: {a.AssignedTo} · Submitted: {a.SubmittedAt ? new Date(a.SubmittedAt).toLocaleString() : '—'}
                 </div>
               </div>
-              <span className="pill Submitted">Submitted</span>
+              <div className="row">
+                {Number(a.Resubmits || 0) > 0 && <span className="pill">Resubmitted</span>}
+                <span className="pill Submitted">Submitted</span>
+              </div>
             </div>
             <div className="row" style={{ margin: '12px 0' }}>
               {shots.map((u, i) => (
@@ -72,6 +75,17 @@ function ReviewPanel({ records, onAction }) {
                 </a>
               ))}
             </div>
+            {(r.comments || []).length > 0 && (
+              <div style={{ margin: '8px 0', padding: 8, background: '#f8fafc', borderRadius: 6 }}>
+                <strong style={{ fontSize: 13 }}>Staff comments</strong>
+                {r.comments.map((c) => (
+                  <div key={c._row} style={{ fontSize: 14, marginTop: 4 }}>
+                    <b>{c.Username}</b> <span style={{ fontSize: 12, color: '#667085' }}>{new Date(c.At).toLocaleString()}</span>
+                    <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="row">
               <button onClick={() => onAction(pid, 'approve')}>Approve</button>
               <button className="danger" onClick={() => onAction(pid, 'reject')}>Reject</button>
@@ -79,6 +93,102 @@ function ReviewPanel({ records, onAction }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function StatCard({ label, value, sub }) {
+  return (
+    <div className="card" style={{ flex: '1 1 170px', marginBottom: 0 }}>
+      <div style={{ fontSize: 12, color: '#667085' }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 'bold' }}>{value}</div>
+      {sub && <div style={{ fontSize: 12, color: '#667085' }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Dashboard() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    fetch('/api/dashboard').then(async (r) => {
+      const j = await r.json();
+      if (!r.ok) setErr(j.error || 'Could not load dashboard'); else setD(j);
+    });
+  }, []);
+
+  if (err) return <div className="card err">{err}</div>;
+  if (!d) return <div className="card">Loading…</div>;
+
+  const maxDay = Math.max(1, ...d.last7.map((x) => Math.max(x.assigned, x.submitted)));
+
+  return (
+    <div>
+      <p style={{ fontSize: 13, color: '#667085' }}>
+        Today: {d.today} (Karachi time). Reload the page for the latest numbers.
+      </p>
+      <div className="row" style={{ alignItems: 'stretch' }}>
+        <StatCard label="Assigned today" value={d.assignedToday} />
+        <StatCard label="Submitted today" value={d.submittedToday} />
+        <StatCard label="Reviewed today" value={d.reviewedToday} />
+        <StatCard label="Waiting for review" value={d.totals.Submitted} />
+        <StatCard label="In progress" value={d.totals.Assigned} />
+        <StatCard label="Approved" value={d.totals.Approved} />
+        <StatCard label="Rejected" value={d.totals.Rejected} />
+        <StatCard label="Pending in master sheet" value={d.pending} sub="Status Name = pending" />
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <strong>Last 7 days</strong>
+        <div className="row" style={{ fontSize: 12, color: '#667085', margin: '4px 0' }}>
+          <span style={{ display: 'inline-block', width: 12, height: 8, background: '#1d4e89' }} /> assigned
+          <span style={{ display: 'inline-block', width: 12, height: 8, background: '#12b76a' }} /> submitted
+        </div>
+        {d.last7.map((day) => (
+          <div key={day.date} className="row" style={{ margin: '6px 0', flexWrap: 'nowrap' }}>
+            <span style={{ width: 100, fontSize: 13 }}>{day.date}</span>
+            <div style={{ flex: 1 }}>
+              <div style={{ height: 10, width: `${(day.assigned / maxDay) * 100}%`, background: '#1d4e89', borderRadius: 4, marginBottom: 3 }} />
+              <div style={{ height: 10, width: `${(day.submitted / maxDay) * 100}%`, background: '#12b76a', borderRadius: 4 }} />
+            </div>
+            <span style={{ fontSize: 13, width: 170 }}>{day.assigned} assigned · {day.submitted} submitted</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="card table-wrap" style={{ marginTop: 14 }}>
+        <strong>By staff</strong>
+        <table style={{ marginTop: 8 }}>
+          <thead>
+            <tr>
+              <th>Staff</th>
+              <th>Assigned today</th>
+              <th>Submitted today</th>
+              <th>Total assigned</th>
+              <th>In progress</th>
+              <th>Waiting review</th>
+              <th>Approved</th>
+              <th>Rejected</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.perStaff.map((x) => (
+              <tr key={x.username}>
+                <td>{x.username}</td>
+                <td>{x.assignedToday}</td>
+                <td>{x.submittedToday}</td>
+                <td>{x.total}</td>
+                <td>{x.Assigned}</td>
+                <td>{x.Submitted}</td>
+                <td>{x.Approved}</td>
+                <td>{x.Rejected}</td>
+              </tr>
+            ))}
+            {d.perStaff.length === 0 && <tr><td colSpan={8}>No staff accounts yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -225,10 +335,15 @@ export default function Admin() {
         <button className={tab === 'review' ? '' : 'ghost'} onClick={() => { setTab('review'); load(); }}>
           Review submissions ({submittedCount})
         </button>
+        <button className={tab === 'dashboard' ? '' : 'ghost'} onClick={() => { setTab('dashboard'); load(); }}>
+          Dashboard
+        </button>
       </div>
 
       {tab === 'review' ? (
         <ReviewPanel records={records} onAction={review} />
+      ) : tab === 'dashboard' ? (
+        <Dashboard />
       ) : (
       <>
       <div className="card row">
