@@ -196,6 +196,7 @@ export default function Admin() {
   }
 
   const activeFilters = Object.keys(colSel).length;
+  const stickyClass = (c) => (c === 'Sr #' ? 's2' : c === 'Process ID' ? 's3' : '');
   const submittedCount = records.filter((r) => r.assignment?.Status === 'Submitted').length;
 
   function exportExcel() {
@@ -274,14 +275,14 @@ export default function Admin() {
         </>
       )}
 
-      <div className="card table-wrap">
+      <div className="card" style={{ padding: 8 }}>
         {data === null ? <p>Loading…</p> : (
-          <table>
+          <div className="sheet"><table>
             <thead>
               <tr>
-                <th></th>
+                <th className="s1"></th>
                 {cols.map((c) => (
-                  <th key={c}>
+                  <th key={c} className={stickyClass(c)}>
                     <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
                       <span>{c}</span>
                       <button
@@ -307,8 +308,10 @@ export default function Admin() {
                 const files = (a?.Attachments || '').split('\n').filter(Boolean);
                 return (
                   <tr key={pid}>
-                    <td><input type="checkbox" style={{ width: 'auto' }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={a?.Status === 'Approved'} /></td>
-                    {cols.map((c) => <td key={c} className={c === 'Combined Details' || c === 'Khasra Number' ? 'wrap-cell' : ''}>{r[c]}</td>)}
+                    <td className="s1"><input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={sel.has(pid)} onChange={() => toggleRow(pid)} disabled={a?.Status === 'Approved'} /></td>
+                    {cols.map((c) => (
+                      <td key={c} className={[stickyClass(c), c === 'Combined Details' || c === 'Khasra Number' ? 'wrap-cell' : ''].join(' ')}>{r[c]}</td>
+                    ))}
                     <td>{a?.AssignedTo || '—'}</td>
                     <td>{a ? <span className={`pill ${a.Status}`}>{a.Status}</span> : <span className="pill">Unassigned</span>}{a?.ReviewNote && <div>Note: {a.ReviewNote}</div>}</td>
                     <td>{files.map((u, i) => <div key={u}><a href={u} target="_blank" rel="noreferrer">File {i + 1}</a></div>)}</td>
@@ -325,8 +328,11 @@ export default function Admin() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
+        <div className="sheet-footer">
+          Showing {visible.length} of {records.length} rows · {cols.length} master columns · scroll up, down or sideways. Shaded first columns stay in place.
+        </div>
       </div>
       </>
       )}
