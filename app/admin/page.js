@@ -317,7 +317,7 @@ export default function Admin() {
   }
 
   // Blank or other mapping values are never hidden by the Unmapped checkbox.
-  const mappingKey = masterKeys.find((k) => /mouza\s*mapping/i.test(k));
+  const mappingKey = masterKeys.find((k) => /(mouza|mauza)\s*mapp/i.test(k)) || masterKeys.find((k) => /mapp/i.test(k));
   const isMappingUnmapped = (r) => !!mappingKey && String(r[mappingKey] ?? '').trim().toLowerCase() === 'unmapped';
   const visible = records.filter((r) =>
     (quick.assigned || !r.assignment?.AssignedTo) &&
@@ -476,6 +476,9 @@ export default function Admin() {
               <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={quick.assigned} onChange={() => setQuick((p) => ({ ...p, assigned: !p.assigned }))} />
               Assigned
             </label>
+            {!mappingKey && records.length > 0 && (
+              <span className="err" style={{ fontSize: 13 }}>Unmapped filter: no Mouza mapping column found</span>
+            )}
             {colByKey['Status Name'] && (
               <button
                 className="ghost small"
