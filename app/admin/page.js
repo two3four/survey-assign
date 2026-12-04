@@ -125,6 +125,169 @@ function StatCard({ label, value, sub }) {
   );
 }
 
+function SurveyDetail({ rec, onClose, onReload, onGoReview, onHistory }) {
+  const a = rec.assignment || {};
+  const pid = String(rec['Process ID']);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const shots = (a.Attachments || '').split('\n').filter(Boolean);
+  const keys = Object.keys(rec).filter((k) => !k.startsWith('_') && !['assignment', 'comments', 'history'].includes(k));
+  const st = a.Status || (a.AssignedTo ? 'Assigned' : 'Unassigned');
+  const facts = [
+    ['Assigned to', a.AssignedTo || '—'],
+    ['Assigned at', fmt(a.AssignedAt) || '—'],
+    ['Submitted at', fmt(a.SubmittedAt) || '—'],
+    ['Reviewed at', fmt(a.ReviewedAt) || '—'],
+    ['Resubmits', String(Number(a.Resubmits || 0))],
+  ];
+
+  async function sendComment() {
+    setBusy(true);
+    setErr('');
+    const r = await fetch('/api/comments', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, text }),
+    });
+    const d = await r.json();
+    setBusy(false);
+    if (!r.ok) { setErr(d.error || 'Could not send comment'); return; }
+    setText('');
+    onReload();
+  }
+
+  return (
+    <>
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', zIndex: 50 }} onClick={onClose} />
+      <div style={{ position: 'fixed', top: '3vh', left: '50%', transform: 'translateX(-50%)', width: 'min(600px, 94vw)', maxHeight: '94vh', overflow: 'auto', background: '#fff', borderRadius: 12, padding: 16, zIndex: 51, boxShadow: '0 10px 30px rgba(0,0,0,.25)' }}>
+        <div className="row between nowrap">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 22, fontWeight: 700 }} dir="auto">{rec['Mauza Name']}</div>
+            <div className="muted">Process ID {pid} · Sr # {rec['Sr #']}</div>
+          </div>
+          <button className="ghost small" onClick={onClose}>✕ Close</button>
+        </div>
+
+        <div className="row" style={{ margin: '10px 0' }}>
+          <span className={`pill ${st.replace(/\s+/g, '')}`}>{st}</span>
+          {rec['Status Name'] && <span className="tag" dir="auto">{rec['Status Name']}</span>}
+          {rec['Mouza Mapping'] && <span className="tag" dir="auto">{rec['Mouza Mapping']}</span>}
+        </div>
+
+        <div className="card" style={{ background: '#f8fafc', boxShadow: 'none' }}>
+          <div style={{ fontWeight: 600 }} dir="auto">{rec['Owner Name']}</div>
+          {rec['Owner Mobile NO'] && (
+            <a className="tel" href={`tel:0${rec['Owner Mobile NO']}`}>📞 0{rec['Owner Mobile NO']}</a>
+          )}
+        </div>
+
+        {st === 'Submitted' && (
+          <div className="card" style={{ background: '#fef0c7', boxShadow: 'none' }}>
+            <div style={{ fontWeight: 600 }}>Waiting for your review</div>
+            <button style={{ marginTop: 8 }} onClick={onGoReview}>Open Review tab</button>
+          </div>
+        )}
+        {st === 'Rejected' && a.ReviewNote && (
+          <div className="card" style={{ background: '#fee4e2', boxShadow: 'none' }}>
+            <b>Rejected:</b> <span dir="auto">{a.ReviewNote}</span>
+          </div>
+        )}
+        {st === 'Approved' && <div className="card" style={{ background: '#d1fadf', boxShadow: 'none' }}><b>Approved</b></div>}
+
+        <div className="grid" style={{ marginTop: 6 }}>
+          {facts.map(([k, v]) => <div key={k}><b>{k}</b><span>{v}</span></div>)}
+        </div>
+
+        {a.SubmitNote && (
+          <div style={{ margin: '12px 0', padding: 10, background: '#fff7e6', borderRadius: 8 }}>
+            <strong style={{ fontSize: 13 }}>Staff note</strong>
+            <div dir="auto" style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{a.SubmitNote}</div>
+          </div>
+        )}
+
+        {shots.length > 0 && (
+          <div style={{ margin: '12px 0' }}>
+            <strong style={{ fontSize: 13 }}>Latest screenshots</strong>
+            <div className="row" style={{ marginTop: 6 }}>
+              {shots.map((u, i) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer">
+                  <img src={u} alt={`Screenshot ${i + 1}`} style={{ height: 150, borderRadius: 6, border: '1px solid #d0d5dd' }} />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div style={{ margin: '12px 0' }}>
+          <strong style={{ fontSize: 13 }}>Comments ({(rec.comments || []).length})</strong>
+          {(rec.comments || []).length === 0 && <p className="muted">No comments yet.</p>}
+          {(rec.comments || []).map((c) => (
+            <div key={c._row} style={{ fontSize: 14, marginTop: 6, padding: 8, background: '#f8fafc', borderRadius: 6 }}>
+              <b>{c.Username}</b> <span className="muted">{fmt(c.At)}</span>
+              <div dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{c.Text}</div>
+            </div>
+          ))}
+          <textarea dir="auto" style={{ minHeight: 60, fontFamily: 'inherit', marginTop: 8 }} placeholder="Write a comment for this survey" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} />
+          {err && <p className="err">{err}</p>}
+          <button style={{ marginTop: 6 }} disabled={busy || !text.trim()} onClick={sendComment}>{busy ? 'Sending…' : 'Add comment'}</button>
+        </div>
+
+        <div className="row" style={{ marginTop: 6 }}>
+          <button className="ghost" onClick={() => onHistory(pid)}>All submissions ({(rec.history || []).length})</button>
+        </div>
+
+        <details style={{ marginTop: 14 }}>
+          <summary>All survey details</summary>
+          <div className="grid" style={{ marginTop: 10 }}>
+            {keys.map((k) => <div key={k}><b>{k}</b><span dir="auto">{rec[k]}</span></div>)}
+          </div>
+        </details>
+      </div>
+    </>
+  );
+}
+
+function Donut({ slices, total, centerLabel }) {
+  const r = 70;
+  const c = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <svg viewBox="0 0 200 200" width="190" height="190" role="img" aria-label={centerLabel}>
+      <circle cx="100" cy="100" r={r} fill="none" stroke="#eef2f6" strokeWidth="28" />
+      {total > 0 && slices.filter((s) => s.value > 0).map((s) => {
+        const len = (s.value / total) * c;
+        const el = (
+          <circle key={s.label} cx="100" cy="100" r={r} fill="none" stroke={s.color} strokeWidth="28"
+            strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-acc} transform="rotate(-90 100 100)" />
+        );
+        acc += len;
+        return el;
+      })}
+      <text x="100" y="100" textAnchor="middle" fontSize="30" fontWeight="700" fill="#1d2430">{total}</text>
+      <text x="100" y="122" textAnchor="middle" fontSize="12" fill="#667085">{centerLabel}</text>
+    </svg>
+  );
+}
+
+function Legend({ slices, total }) {
+  return (
+    <div style={{ display: 'grid', gap: 10, flex: 1, minWidth: 220 }}>
+      {slices.map((s) => (
+        <div key={s.label} className="row nowrap" style={{ justifyContent: 'space-between', borderBottom: '1px solid #f2f4f7', paddingBottom: 6 }}>
+          <span className="row nowrap" style={{ gap: 8 }}>
+            <span style={{ width: 12, height: 12, borderRadius: 3, background: s.color, display: 'inline-block' }} />
+            {s.label}
+          </span>
+          <b>{s.value} <span className="muted">{total ? Math.round((s.value / total) * 100) : 0}%</span></b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const PALETTE = ['#1d4e89', '#2e90fa', '#14b8a6', '#f79009', '#12b76a', '#7a5af8', '#f04438', '#667085'];
+
 function Dashboard() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -140,6 +303,16 @@ function Dashboard() {
   if (!d) return <div className="card">Loading…</div>;
 
   const maxDay = Math.max(1, ...d.last7.map((x) => Math.max(x.assigned, x.submitted)));
+  const statusSlices = [
+    { label: 'Unassigned', value: d.unassigned, color: '#94a3b8' },
+    { label: 'Assigned, not started', value: d.totals.Assigned, color: '#2e90fa' },
+    { label: 'In progress', value: d.totals['In progress'], color: '#14b8a6' },
+    { label: 'Waiting review', value: d.totals.Submitted, color: '#f79009' },
+    { label: 'Approved', value: d.totals.Approved, color: '#12b76a' },
+    { label: 'Rejected', value: d.totals.Rejected, color: '#f04438' },
+  ];
+  const staffSlices = d.perStaff.map((x, i) => ({ label: x.username, value: x.total, color: PALETTE[i % PALETTE.length] }));
+  const staffTotal = staffSlices.reduce((n, s) => n + s.value, 0);
 
   return (
     <div>
@@ -155,6 +328,24 @@ function Dashboard() {
         <StatCard label="Rejected" value={d.totals.Rejected} />
         <StatCard label="Pending in master sheet" value={d.pending} sub="Status Name = pending" />
       </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <strong>Survey status</strong>
+        <div className="row" style={{ gap: 28, marginTop: 12, alignItems: 'center' }}>
+          <Donut slices={statusSlices} total={d.masterTotal} centerLabel="surveys" />
+          <Legend slices={statusSlices} total={d.masterTotal} />
+        </div>
+      </div>
+
+      {staffSlices.length > 0 && (
+        <div className="card">
+          <strong>Workload by staff</strong>
+          <div className="row" style={{ gap: 28, marginTop: 12, alignItems: 'center' }}>
+            <Donut slices={staffSlices} total={staffTotal} centerLabel="assigned" />
+            <Legend slices={staffSlices} total={staffTotal} />
+          </div>
+        </div>
+      )}
 
       <div className="card" style={{ marginTop: 14 }}>
         <strong>Last 7 days</strong>
@@ -276,6 +467,7 @@ export default function Admin() {
   const [hidden, setHidden] = useState(new Set());
   const [tab, setTab] = useState('assign');
   const [historyPid, setHistoryPid] = useState(null);
+  const [detailPid, setDetailPid] = useState(null);
   // Quick filters: Unmapped = Mouza Mapping value such as "Unmapped Mouza", Assigned = staff already assigned.
   const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false });
   const [toast, setToast] = useState('');
@@ -331,6 +523,7 @@ export default function Admin() {
   const activeFilters = Object.keys(colSel).length;
   const submittedCount = records.filter((r) => r.assignment?.Status === 'Submitted').length;
   const historyRec = historyPid ? records.find((r) => String(r['Process ID']) === historyPid) : null;
+  const detailRec = detailPid ? records.find((r) => String(r['Process ID']) === detailPid) : null;
 
   useEffect(() => {
     if (!msg) return;
@@ -562,7 +755,7 @@ export default function Admin() {
               const st = stage(r);
               const can = selectable(r);
               return (
-                <div key={pid} className={`scard ${sel.has(pid) ? 'picked' : ''}`} onClick={() => can && toggleRow(pid)}>
+                <div key={pid} className={`scard ${sel.has(pid) ? 'picked' : ''}`} onClick={() => setDetailPid(pid)}>
                   <div className="row between nowrap">
                     <div className="row nowrap" style={{ minWidth: 0 }}>
                       <input type="checkbox" checked={sel.has(pid)} disabled={!can} onChange={() => toggleRow(pid)} onClick={(e) => e.stopPropagation()} />
@@ -638,6 +831,7 @@ export default function Admin() {
                           ))}
                           <td>
                             <div className="row nowrap">
+                              <button className="small" onClick={() => setDetailPid(pid)}>View</button>
                               <button className="small ghost" onClick={() => setHistoryPid(pid)}>History ({(r.history || []).length})</button>
                               {a?.Status === 'Submitted' && (
                                 <>
@@ -708,6 +902,15 @@ export default function Admin() {
       )}
 
       {toast && <div className="toast">{toast}</div>}
+      {detailRec && (
+        <SurveyDetail
+          rec={detailRec}
+          onClose={() => setDetailPid(null)}
+          onReload={load}
+          onGoReview={() => { setDetailPid(null); setTab('review'); load(); }}
+          onHistory={(pid) => setHistoryPid(pid)}
+        />
+      )}
       {historyRec && <HistoryModal rec={historyRec} onClose={() => setHistoryPid(null)} />}
     </Shell>
   );

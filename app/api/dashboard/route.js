@@ -21,6 +21,8 @@ export async function GET() {
   assigns.forEach((a) => { if (totals[statusOf(a)] !== undefined) totals[statusOf(a)]++; });
 
   const pending = master.filter((r) => norm(r['Status Name']).includes(norm(PENDING_STATUS))).length;
+  const assignedIds = new Set(assigns.filter((a) => a.AssignedTo).map((a) => String(a.ProcessID)));
+  const unassigned = master.filter((r) => !assignedIds.has(String(r['Process ID']))).length;
 
   const last7 = [];
   for (let i = 6; i >= 0; i--) {
@@ -51,6 +53,8 @@ export async function GET() {
   return NextResponse.json({
     today,
     pending,
+    unassigned,
+    masterTotal: master.length,
     totals,
     assignedToday: assigns.filter((a) => isDay(a.AssignedAt, today)).length,
     submittedToday: assigns.filter((a) => isDay(a.SubmittedAt, today)).length,
