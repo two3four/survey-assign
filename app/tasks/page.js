@@ -67,6 +67,7 @@ function RecordCard({ rec, onSaved }) {
   const [ok, setOk] = useState('');
 
   const locked = a.Status === 'Approved';
+  const waiting = a.Status === 'Submitted';
   const canSubmit = !busy && !locked && files.length === REQUIRED_SHOTS;
   const fields = Object.keys(rec).filter((k) => !k.startsWith('_') && k !== 'assignment');
   const prevFiles = (a.Attachments || '').split('\n').filter(Boolean);
@@ -123,7 +124,7 @@ function RecordCard({ rec, onSaved }) {
         <p>Submitted screenshots: {prevFiles.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>Shot {i + 1}</a>)}</p>
       )}
 
-      {locked ? <p className="ok">Approved. No further action needed.</p> : (
+      {locked ? <p className="ok">Approved. No further action needed.</p> : waiting ? <p className="ok">Submitted. Waiting for admin review.</p> : (
         <div>
           <label>Screenshots ({REQUIRED_SHOTS} required)
             <input type="file" multiple accept="image/*" onChange={(e) => setFiles(Array.from(e.target.files || []))} />
