@@ -275,6 +275,8 @@ export default function Admin() {
   const [hidden, setHidden] = useState(new Set());
   const [tab, setTab] = useState('assign');
   const [historyPid, setHistoryPid] = useState(null);
+  // Quick filters: Unmapped = no staff assigned yet, Assigned = staff already assigned.
+  const [quick, setQuick] = useState({ unmapped: true, assigned: true });
 
   // Hidden columns are remembered in this browser until you show them again.
   useEffect(() => {
@@ -315,6 +317,7 @@ export default function Admin() {
   }
 
   const visible = records.filter((r) =>
+    (r.assignment?.AssignedTo ? quick.assigned : quick.unmapped) &&
     (!q || JSON.stringify(r).includes(q)) &&
     Object.entries(colSel).every(([k, set]) => set.has(cellText(colByKey[k], r)))
   );
@@ -461,6 +464,14 @@ export default function Admin() {
               <option value="pending">Pending only (Status Name)</option>
             </select>
             <input style={{ width: 220 }} placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <label className="row" style={{ gap: 4, fontWeight: 'normal' }}>
+              <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={quick.unmapped} onChange={() => setQuick((p) => ({ ...p, unmapped: !p.unmapped }))} />
+              Unmapped
+            </label>
+            <label className="row" style={{ gap: 4, fontWeight: 'normal' }}>
+              <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={quick.assigned} onChange={() => setQuick((p) => ({ ...p, assigned: !p.assigned }))} />
+              Assigned
+            </label>
             <button className="ghost small" onClick={(e) => openColumns(e.currentTarget)}>
               Columns ({shownCols.length}/{allCols.length})
             </button>
