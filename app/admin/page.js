@@ -339,6 +339,48 @@ function LiveMap() {
   );
 }
 
+function ResetCard() {
+  const [pid, setPid] = useState('');
+  const [typed, setTyped] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function run() {
+    setBusy(true);
+    setMsg('');
+    const r = await fetch('/api/reset', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid.trim(), confirm: typed }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (r.ok) {
+      setMsg(`Reset ${d.processId}: ${d.clearedRounds} submission round(s) removed${d.reset ? ', survey set back to Assigned' : ' (no assignment row found for this ID)'}.`);
+      setTyped('');
+    } else {
+      setMsg(d.error || 'Reset failed');
+    }
+  }
+
+  return (
+    <div className="card">
+      <h3 className="h">Reset a survey's submission</h3>
+      <p className="muted">
+        Removes every submission and review for one Process ID and sets it back to Assigned. Comments and the staff member stay. Screenshot files stay in storage. Use only for testing or mistakes.
+      </p>
+      <div className="row">
+        <input style={{ width: 180 }} placeholder="Process ID" value={pid} onChange={(e) => setPid(e.target.value)} />
+        <input style={{ width: 140 }} placeholder="Type RESET" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <button className="danger" disabled={busy || !pid.trim() || typed !== 'RESET'} onClick={run}>
+          {busy ? 'Resetting…' : 'Reset'}
+        </button>
+      </div>
+      {msg && <p className={msg.startsWith('Reset ') ? 'ok' : 'err'}>{msg}</p>}
+    </div>
+  );
+}
+
 function Dashboard() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -728,6 +770,7 @@ export default function Admin() {
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'map' && <LiveMap />}
 
+      {tab === 'staff' && <ResetCard />}
       {tab === 'staff' && (
         <div className="card">
           <h3 className="h">Staff accounts</h3>
