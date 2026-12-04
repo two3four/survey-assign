@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
+import { norm } from '@/lib/normalize';
 
 export default function Admin() {
   const [data, setData] = useState(null);
@@ -12,6 +13,7 @@ export default function Admin() {
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
   const [accMsg, setAccMsg] = useState('');
+  const [colFilters, setColFilters] = useState({});
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/records?status=${scope}`);
@@ -25,7 +27,10 @@ export default function Admin() {
 
   const records = data?.records || [];
   const cols = records[0] ? Object.keys(records[0]).filter((k) => !k.startsWith('_') && k !== 'assignment') : [];
-  const visible = records.filter((r) => !q || JSON.stringify(r).includes(q));
+  const visible = records.filter((r) =>
+    (!q || JSON.stringify(r).includes(q)) &&
+    cols.every((c) => !colFilters[c] || norm(r[c]).includes(norm(colFilters[c])))
+  );
 
   function toggle(pid) {
     setSel((prev) => {
@@ -112,6 +117,20 @@ export default function Admin() {
                 <th>Files</th>
                 <th>Geometry</th>
                 <th>Review</th>
+              </tr>
+              <tr>
+                <td><button className="ghost small" onClick={() => setColFilters({})}>Clear</button></td>
+                {cols.map((c) => (
+                  <td key={c}>
+                    <input
+                      style={{ width: 120, marginTop: 0, padding: 4 }}
+                      placeholder="filter"
+                      value={colFilters[c] || ''}
+                      onChange={(e) => setColFilters({ ...colFilters, [c]: e.target.value })}
+                    />
+                  </td>
+                ))}
+                <td colSpan={5}></td>
               </tr>
             </thead>
             <tbody>
