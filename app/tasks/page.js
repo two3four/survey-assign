@@ -39,6 +39,8 @@ async function shrink(file) {
 
 export default function Tasks() {
   const [records, setRecords] = useState(null);
+  const [mauza, setMauza] = useState('');
+  const [status, setStatus] = useState('all');
 
   const load = useCallback(async () => {
     const r = await fetch('/api/records');
@@ -49,11 +51,44 @@ export default function Tasks() {
 
   useEffect(() => { load(); }, [load]);
 
+  // A row with no saved status is still in progress.
+  const statusOf = (r) => r.assignment?.Status || 'Assigned';
+  const all = records || [];
+  const mauzas = [...new Set(all.map((r) => r['Mauza Name']).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const count = (st) => all.filter((r) => statusOf(r) === st).length;
+  const shown = all.filter((r) =>
+    (!mauza || r['Mauza Name'] === mauza) && (status === 'all' || statusOf(r) === status)
+  );
+
   return (
     <Shell title="My assigned surveys">
       {records === null && <p>Loading…</p>}
       {records?.length === 0 && <p>No surveys assigned to you yet.</p>}
-      {records?.map((r) => <RecordCard key={r['Process ID']} rec={r} onSaved={load} />)}
+
+      {records?.length > 0 && (
+        <div className="card row">
+          <label style={{ margin: 0 }}>Mauza
+            <select style={{ width: 'auto', marginTop: 4 }} value={mauza} onChange={(e) => setMauza(e.target.value)}>
+              <option value="">All mauzas</option>
+              {mauzas.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </label>
+          <label style={{ margin: 0 }}>Status
+            <select style={{ width: 'auto', marginTop: 4 }} value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">All ({all.length})</option>
+              <option value="Assigned">In progress ({count('Assigned')})</option>
+              <option value="Submitted">Submitted ({count('Submitted')})</option>
+              <option value="Rejected">Rejected ({count('Rejected')})</option>
+              <option value="Approved">Approved ({count('Approved')})</option>
+            </select>
+          </label>
+          <span style={{ marginLeft: 'auto' }}>Showing {shown.length} of {all.length}</span>
+          <button className="ghost small" onClick={() => { setMauza(''); setStatus('all'); }}>Reset</button>
+        </div>
+      )}
+
+      {records?.length > 0 && shown.length === 0 && <p>No surveys match these filters.</p>}
+      {shown.map((r) => <RecordCard key={r['Process ID']} rec={r} onSaved={load} />)}
     </Shell>
   );
 }
