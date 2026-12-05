@@ -87,6 +87,7 @@ function LocationShare() {
   const [status, setStatus] = useState('');
   const [last, setLast] = useState(null);
   const watchId = useRef(null);
+  const pollId = useRef(null);
   const lastSent = useRef(0);
 
   function inHours() {
@@ -96,7 +97,9 @@ function LocationShare() {
 
   function stop() {
     if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current);
+    if (pollId.current != null) clearInterval(pollId.current);
     watchId.current = null;
+    pollId.current = null;
     setOn(false);
   }
 
@@ -105,26 +108,30 @@ function LocationShare() {
     if (!inHours()) { setStatus(`Location is shared only from ${SHARE_FROM}:00 to ${SHARE_TO}:00.`); return; }
     setOn(true);
     setStatus('Waiting for your phone…');
-    watchId.current = navigator.geolocation.watchPosition(
-      async (pos) => {
-        if (!inHours()) { stop(); setStatus(`Sharing paused after ${SHARE_TO}:00.`); return; }
-        const now = Date.now();
-        if (now - lastSent.current < 60000) return;
-        lastSent.current = now;
-        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-        const r = await fetch('/api/location', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ lat, lng, accuracy }),
-        });
-        if (r.ok) { setLast(new Date()); setStatus('Sharing on'); } else setStatus('Could not send location');
-      },
-      (err) => {
-        if (err.code === 1) { stop(); setStatus('Permission denied. Allow location in your phone settings to share.'); }
-        else setStatus('Could not get your location right now.');
-      },
-      { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 }
-    );
+    const opts = { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 };
+    const send = async (pos) => {
+      if (!inHours()) { stop(); setStatus(`Sharing paused after ${SHARE_TO}:00.`); return; }
+      const now = Date.now();
+      if (now - lastSent.current < 50000) return;
+      lastSent.current = now;
+      const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+      const r = await fetch('/api/location', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lat, lng, accuracy }),
+      });
+      if (r.ok) {
+        setLast(new Date());
+        setStatus(`Sharing on · last sent ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit' })}`);
+      } else setStatus('Could not send location');
+    };
+    const onErr = (err) => {
+      if (err.code === 1) { stop(); setStatus('Permission denied. Allow location in your phone settings to share.'); }
+      else setStatus('Could not get your location right now.');
+    };
+    // watchPosition only fires when the phone moves, so also ask for a fix once a minute.
+    watchId.current = navigator.geolocation.watchPosition(send, onErr, opts);
+    pollId.current = setInterval(() => navigator.geolocation.getCurrentPosition(send, onErr, opts), 60000);
   }
 
   function turnOff() {
@@ -140,7 +147,8 @@ function LocationShare() {
 
   // Asks on first open (the phone shows its permission prompt), then resumes if it was left on.
   useEffect(() => {
-    if (localStorage.getItem(LOC_KEY) !== '0') start();
+    // Required during working hours, so it starts even if it was turned off earlier.
+    if (inHours() || localStorage.getItem(LOC_KEY) !== '0') start();
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -152,11 +160,11 @@ function LocationShare() {
         <span className={`pill ${on ? 'Approved' : ''}`}>{on ? 'On' : 'Off'}</span>
       </div>
       <p className="muted" style={{ margin: '6px 0 10px' }}>
-        While this app is open, from {SHARE_FROM}:00 to {SHARE_TO}:00, your location is sent to the admin so they can see it on the map. Your phone asks permission first. You can turn sharing off at any time.
+        Location sharing is required for surveys. From {SHARE_FROM}:00 to {SHARE_TO}:00 it stays on while this app is open, so the admin can see your location on the map. Your phone asks permission first.
       </p>
       <div className="row between nowrap">
-        <span className="muted">{status}{last ? ` · last sent ${last.toLocaleTimeString('en-GB', { timeZone: 'Asia/Karachi' })}` : ''}</span>
-        <button className="small ghost" onClick={on ? turnOff : turnOn}>{on ? 'Turn off' : 'Turn on'}</button>
+        <span className="muted">{status}</span>
+        {!inHours() && <button className="small ghost" onClick={on ? turnOff : turnOn}>{on ? 'Turn off' : 'Turn on'}</button>}
       </div>
     </div>
   );
