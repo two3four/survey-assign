@@ -342,6 +342,58 @@ function LiveMap() {
   );
 }
 
+function SyncCard() {
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [typed, setTyped] = useState('');
+  async function run(apply) {
+    setBusy(true);
+    setErr('');
+    const r = await fetch('/api/sync-entries', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ apply, confirm: typed }),
+    });
+    const d = await r.json();
+    setBusy(false);
+    if (!r.ok) { setErr(d.error || 'Sync failed'); return; }
+    setRes(d);
+    if (apply) setTyped('');
+  }
+  const changes = res ? res.statusChanges.length + res.newRows.length : 0;
+  return (
+    <div className="card">
+      <h3 className="h">Sync New Enteries into Master Sheet</h3>
+      <p className="muted">Matches on Process ID. Updates Status Name where it changed, and adds Process IDs that are not in Master Sheet. Other Master Sheet cells are not changed. Check first. Nothing is written until you type APPLY.</p>
+      <div className="row">
+        <button className="ghost" disabled={busy} onClick={() => run(false)}>{busy ? 'Checking…' : 'Check only'}</button>
+      </div>
+      {res && (
+        <div style={{ marginTop: 12 }}>
+          <div>Master Sheet rows: {res.masterRows} · New Enteries rows: {res.newTabRows}</div>
+          <div><b>Status changes:</b> {res.statusChanges.length}</div>
+          <div><b>New Process IDs to add:</b> {res.newRows.length}</div>
+          {res.statusChanges.slice(0, 30).map((c) => (
+            <div key={c.pid} dir="auto" className="muted" style={{ fontSize: 13 }}>{c.pid}: {c.from || '(blank)'} → {c.to}</div>
+          ))}
+          {res.newRows.slice(0, 30).map((r) => (
+            <div key={r['Process ID']} dir="auto" className="muted" style={{ fontSize: 13 }}>+ {r['Process ID']} · {r['Mauza Name']} · {r['Owner Name']} · {r['Status Name']}</div>
+          ))}
+          {res.warnings.length > 0 && res.warnings.map((w) => <div key={w} className="err" style={{ fontSize: 13 }}>{w}</div>)}
+          {res.dupMaster.length > 0 && <div className="err" style={{ fontSize: 13 }}>Duplicate Process IDs in Master Sheet (first row used): {res.dupMaster.join(', ')}</div>}
+          {res.dupNew.length > 0 && <div className="err" style={{ fontSize: 13 }}>Duplicate Process IDs in New Enteries (last row used): {res.dupNew.join(', ')}</div>}
+          <div className="row" style={{ marginTop: 12 }}>
+            <input placeholder="Type APPLY" value={typed} onChange={(e) => setTyped(e.target.value)} style={{ maxWidth: 200 }} />
+            <button className="danger" disabled={busy || typed !== 'APPLY' || changes === 0} onClick={() => run(true)}>Apply {changes} change{changes === 1 ? '' : 's'}</button>
+          </div>
+        </div>
+      )}
+      {err && <p className="err">{err}</p>}
+    </div>
+  );
+}
+
 function ResetCard() {
   const [pid, setPid] = useState('');
   const [typed, setTyped] = useState('');
@@ -934,6 +986,7 @@ export default function Admin() {
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'map' && <LiveMap />}
 
+      {tab === 'staff' && <SyncCard />}
       {tab === 'staff' && <ResetCard />}
       {tab === 'staff' && (
         <div className="card">
