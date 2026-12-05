@@ -11,10 +11,11 @@ export async function POST(req) {
   if (apply && confirm !== 'APPLY') return NextResponse.json({ error: 'Type APPLY to confirm' }, { status: 400 });
   try {
     const plan = await planEntriesSync();
-    if (apply) await applyEntriesSync(plan);
+    if (apply) await applyEntriesSync(plan, me.username);
     return NextResponse.json({
       applied: !!apply,
       masterRows: plan.masterRows,
+      unchanged: plan.unchanged,
       newTabRows: plan.newTabRows,
       statusChanges: plan.statusChanges,
       newRows: plan.newRows.map((r) => r.values),
