@@ -145,6 +145,24 @@ function LocationShare() {
     start();
   }
 
+  // Keeps the screen on while sharing and this page is in front (where the browser supports it).
+  useEffect(() => {
+    if (!on || !('wakeLock' in navigator)) return;
+    let lock = null;
+    let alive = true;
+    const grab = async () => {
+      try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed right now */ }
+    };
+    grab();
+    const again = () => { if (alive && document.visibilityState === 'visible') grab(); };
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', again);
+      try { if (lock) lock.release(); } catch (e) { /* already released */ }
+    };
+  }, [on]);
+
   // Asks on first open (the phone shows its permission prompt), then resumes if it was left on.
   useEffect(() => {
     // Required during working hours, so it starts even if it was turned off earlier.
@@ -160,7 +178,7 @@ function LocationShare() {
         <span className={`pill ${on ? 'Approved' : ''}`}>{on ? 'On' : 'Off'}</span>
       </div>
       <p className="muted" style={{ margin: '6px 0 10px' }}>
-        Location sharing is required for surveys. From {SHARE_FROM}:00 to {SHARE_TO}:00 it stays on while this app is open, so the admin can see your location on the map. Your phone asks permission first.
+        Location sharing is required for surveys. From {SHARE_FROM}:00 to {SHARE_TO}:00 it stays on while this app is open, so the admin can see your location on the map. Your phone asks permission first. Keep the screen on and this app open: if the phone locks or you switch apps, sharing pauses.
       </p>
       <div className="row between nowrap">
         <span className="muted">{status}</span>
