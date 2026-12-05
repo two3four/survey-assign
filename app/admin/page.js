@@ -133,7 +133,7 @@ function StatCard({ label, value, sub }) {
   );
 }
 
-function SurveyDetail({ rec, onClose, onReload, onGoReview, onHistory }) {
+function SurveyDetail({ rec, contacts, onClose, onReload, onGoReview, onHistory }) {
   const a = rec.assignment || {};
   const pid = String(rec['Process ID']);
   const [text, setText] = useState('');
@@ -196,6 +196,9 @@ function SurveyDetail({ rec, onClose, onReload, onGoReview, onHistory }) {
             <button style={{ marginTop: 8 }} onClick={onGoReview}>Open Review tab</button>
           </div>
         )}
+        <div style={{ margin: '10px 0' }}>
+          <QuickActions r={rec} staffPhone={contacts?.[a.AssignedTo]} onChanged={onReload} />
+        </div>
         {st === 'Rejected' && a.ReviewNote && (
           <div className="card" style={{ background: '#fee4e2', boxShadow: 'none' }}>
             <b>Rejected:</b> <span dir="auto">{a.ReviewNote}</span>
@@ -1365,6 +1368,7 @@ export default function Admin() {
       {detailRec && (
         <SurveyDetail
           rec={detailRec}
+          contacts={contacts}
           onClose={() => setDetailPid(null)}
           onReload={load}
           onGoReview={() => { setDetailPid(null); setTab('review'); load(); }}
