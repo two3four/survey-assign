@@ -1004,6 +1004,27 @@ export default function Admin() {
   const selectedRecs = records.filter((r) => sel.has(String(r['Process ID'])));
   const selectedUnassigned = selectedRecs.filter(isUnassigned).length;
   const selectedInProgress = selectedRecs.filter(isInProgress).length;
+  // Selected rows that are assigned to a staff member and still Assigned (not on hold).
+  const markable = selectedRecs.filter((r) => r.assignment?.AssignedTo && r.assignment.Status === 'Assigned' && !r.notEligible);
+  const [markBusy, setMarkBusy] = useState(false);
+
+  // Marks each selected Assigned survey In progress. Failures are counted, not hidden.
+  async function markInProgress() {
+    setMarkBusy(true);
+    let failed = 0;
+    for (const r of markable) {
+      const res = await fetch('/api/progress', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ processId: String(r['Process ID']), inProgress: true }),
+      });
+      if (!res.ok) failed += 1;
+    }
+    setMarkBusy(false);
+    setSel(new Set());
+    if (failed) window.alert(`${failed} survey(s) could not be marked In progress.`);
+    load();
+  }
 
   function toggleAllVisible() {
     setSel((prev) => {
@@ -1304,6 +1325,7 @@ export default function Admin() {
                 </select>
                 <button disabled={!selectedUnassigned || !staffPick} onClick={assign}>Assign {selectedUnassigned || ''}</button>
                 <button className="ghost" disabled={!selectedInProgress} onClick={unassign}>Unassign {selectedInProgress || ''}</button>
+                <button disabled={markBusy || markable.length === 0} onClick={markInProgress}>{markBusy ? 'Marking…' : `Mark In progress ${markable.length || ''}`}</button>
               </div>
             </div>
           )}
