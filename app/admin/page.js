@@ -610,6 +610,23 @@ function ReviewPanel({ records, onAction, onHistory, onReload, isReviewer }) {
 
 const ONLINE_MS = 3 * 60 * 1000;
 
+// Red dot: a staff member has commented on this survey since you last opened it.
+const seenKey = (pid) => `seen.comments.${pid}`;
+function hasNewComment(r, staffNames) {
+  const staff = new Set(staffNames || []);
+  const latest = (r.comments || [])
+    .filter((c) => staff.has(c.Username))
+    .reduce((m, c) => (String(c.At) > m ? String(c.At) : m), '');
+  if (!latest) return false;
+  let seen = '';
+  try { seen = localStorage.getItem(seenKey(String(r['Process ID']))) || ''; } catch (e) { /* storage blocked */ }
+  return latest > seen;
+}
+function markCommentsSeen(pid) {
+  try { localStorage.setItem(seenKey(pid), new Date().toISOString()); } catch (e) { /* storage blocked */ }
+}
+const dotStyle = { display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: '#d92d20', marginLeft: 6, verticalAlign: 'middle' };
+
 function ago(ms) {
   const m = Math.round(ms / 60000);
   if (m < 1) return 'just now';
@@ -701,6 +718,7 @@ export default function Admin() {
   const [tab, setTab] = useState('assign');
   const [historyPid, setHistoryPid] = useState(null);
   const [detailPid, setDetailPid] = useState(null);
+  useEffect(() => { if (detailPid) markCommentsSeen(detailPid); }, [detailPid]);
   // Quick filters: Unmapped = Mouza Mapping value such as "Unmapped Mouza", Assigned = staff already assigned.
   const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false });
   const [toast, setToast] = useState('');
@@ -1017,7 +1035,7 @@ export default function Admin() {
                     <div className="row nowrap" style={{ minWidth: 0 }}>
                       {!isReviewer && <input type="checkbox" checked={sel.has(pid)} disabled={!can} onChange={() => toggleRow(pid)} onClick={(e) => e.stopPropagation()} />}
                       <div style={{ minWidth: 0 }}>
-                        <div className="mauza" dir="auto">{r['Mauza Name']}</div>
+                        <div className="mauza" dir="auto">{r['Mauza Name']}{hasNewComment(r, data?.staff) && <span title="New staff comment" style={dotStyle} />}</div>
                         <div className="muted">#{r['Sr #']} · {pid}</div>
                       </div>
                     </div>
@@ -1088,6 +1106,7 @@ export default function Admin() {
                           ))}
                           <td>
                             <div className="row nowrap">
+                              {hasNewComment(r, data?.staff) && <span title="New staff comment" style={dotStyle} />}
                               <button className="small" onClick={() => setDetailPid(pid)}>View</button>
                               <button className="small ghost" onClick={() => setHistoryPid(pid)}>History ({(r.history || []).length})</button>
                               {a?.Status === 'Submitted' && (
