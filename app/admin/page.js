@@ -567,6 +567,104 @@ function CommentBox({ pid, onPosted }) {
   );
 }
 
+// Share text for WhatsApp: the quick glance the staff member needs.
+function shareText(r) {
+  const phone = String(r['Owner Mobile NO'] || '').replace(/\D/g, '');
+  const shown = phone.length === 10 ? `0${phone}` : phone;
+  return [
+    `Process ID: ${r['Process ID']}`,
+    `Applicant: ${r['Owner Name'] || ''}`,
+    `Phone: ${shown}`,
+    `Mauza: ${r['Mauza Name'] || ''}`,
+  ].join('\n');
+}
+// Pakistan numbers for WhatsApp: 03xxxxxxxxx -> 923xxxxxxxxx
+function waNumber(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = `92${d.slice(1)}`;
+  return d;
+}
+
+// Buttons on each survey: mark an assigned survey In progress, and share its details to the assigned staff member.
+function QuickActions({ r, staffPhone, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const a = r.assignment;
+  if (!a?.AssignedTo) return null;
+  const pid = String(r['Process ID']);
+  const canProgress = a.Status === 'Assigned' && !r.notEligible;
+  const numbers = String(staffPhone || '').split(',').map((x) => x.trim()).filter(Boolean);
+  async function progress(e) {
+    e.stopPropagation();
+    setBusy(true);
+    const res = await fetch('/api/progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, inProgress: true }),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      window.alert(d.error || 'Could not update');
+      return;
+    }
+    onChanged();
+  }
+  // One button per number: browsers block a second pop-up from the same click.
+  function share(number, e) {
+    e.stopPropagation();
+    const n = waNumber(number);
+    const text = encodeURIComponent(shareText(r));
+    window.open(n ? `https://wa.me/${n}?text=${text}` : `https://wa.me/?text=${text}`, '_blank');
+  }
+  return (
+    <div className="row nowrap" style={{ gap: 6 }} onClick={(e) => e.stopPropagation()}>
+      {canProgress && <button className="small" disabled={busy} onClick={progress}>In progress</button>}
+      {numbers.length === 0 && <button className="small ghost" onClick={(e) => share('', e)}>Share to {a.AssignedTo} (no number)</button>}
+      {numbers.map((num, i) => (
+        <button key={num} className="small ghost" onClick={(e) => share(num, e)}>
+          Share to {a.AssignedTo}{numbers.length > 1 ? ` (${i + 1})` : ''}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Admin: WhatsApp number per account (used by the Share button).
+function ContactsCard({ contacts, onSaved }) {
+  const [names, setNames] = useState([]);
+  const [drafts, setDrafts] = useState({});
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    fetch('/api/accounts').then((r) => r.json()).then((d) => setNames((d.accounts || []).map((a) => a.username))).catch(() => {});
+  }, []);
+  async function save(u) {
+    const phone = drafts[u] ?? contacts[u] ?? '';
+    const r = await fetch('/api/contacts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: u, phone }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setMsg(r.ok ? `Saved ${u}` : d.error || 'Could not save');
+    if (r.ok) onSaved();
+  }
+  return (
+    <div className="card">
+      <h3 className="h">WhatsApp numbers</h3>
+      <p className="muted">Used by the Share buttons on each survey. Enter numbers like 03291727182. For two numbers, separate them with a comma.</p>
+      {names.map((u) => (
+        <div key={u} className="row" style={{ marginBottom: 8 }}>
+          <b style={{ minWidth: 100 }}>{u}</b>
+          <input dir="ltr" value={drafts[u] ?? contacts[u] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [u]: e.target.value }))} placeholder="03xxxxxxxxx, 03yyyyyyyyy" style={{ maxWidth: 260 }} />
+          <button className="small ghost" onClick={() => save(u)}>Save</button>
+        </div>
+      ))}
+      {msg && <p className="muted">{msg}</p>}
+    </div>
+  );
+}
+
 function ReviewPanel({ records, onAction, onHistory, onReload, isReviewer }) {
   const reviewable = records.filter((r) => ['Submitted', 'Approved', 'Rejected'].includes(r.assignment?.Status) && (r.history || []).length > 0);
   const waiting = reviewable.filter((r) => r.assignment.Status === 'Submitted');
@@ -753,6 +851,12 @@ function PresenceTable({ staffNames }) {
 
 export default function Admin() {
   useHeartbeat();
+  const [contacts, setContacts] = useState({});
+  const loadContacts = useCallback(async () => {
+    const r = await fetch('/api/contacts');
+    if (r.ok) setContacts((await r.json()).contacts || {});
+  }, []);
+  useEffect(() => { loadContacts(); }, [loadContacts]);
   const [data, setData] = useState(null);
   const [scope, setScope] = useState('all');
   const [q, setQ] = useState('');
@@ -988,6 +1092,7 @@ export default function Admin() {
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'map' && <LiveMap />}
 
+      {tab === 'staff' && <ContactsCard contacts={contacts} onSaved={loadContacts} />}
       {tab === 'staff' && <SyncCard />}
       {tab === 'staff' && <ResetCard />}
       {tab === 'staff' && (
@@ -1097,6 +1202,7 @@ export default function Admin() {
                     <span className={`pill ${st.cls}`}>{st.label}</span>
                   </div>
                   <div className="owner" dir="auto">{r['Owner Name']}</div>
+                  <div style={{ margin: '6px 0' }}><QuickActions r={r} staffPhone={contacts[r.assignment?.AssignedTo]} onChanged={load} /></div>
                   <div className="row">
                     {r['Owner Mobile NO'] && <a className="tel" href={`tel:0${r['Owner Mobile NO']}`} onClick={(e) => e.stopPropagation()}>📞 0{r['Owner Mobile NO']}</a>}
                     {r['Status Name'] && <span className="tag" dir="auto">{r['Status Name']}</span>}
@@ -1164,6 +1270,7 @@ export default function Admin() {
                               {hasNewComment(r, data?.staff) && <span title="New staff comment" style={dotStyle} />}
                               <button className="small" onClick={() => setDetailPid(pid)}>View</button>
                               <button className="small ghost" onClick={() => setHistoryPid(pid)}>History ({(r.history || []).length})</button>
+                              <QuickActions r={r} staffPhone={contacts[r.assignment?.AssignedTo]} onChanged={load} />
                               {a?.Status === 'Submitted' && (
                                 <>
                                   <button className="small" onClick={() => review(pid, 'approve')}>{isReviewer ? 'Approve' : 'Recommend approve'}</button>
