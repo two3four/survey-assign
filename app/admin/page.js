@@ -346,6 +346,8 @@ function LiveMap() {
 }
 
 function SyncCard() {
+  const SOURCES = ['New Enteries', 'New Enteries 2'];
+  const [source, setSource] = useState(SOURCES[0]);
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -356,7 +358,7 @@ function SyncCard() {
     const r = await fetch('/api/sync-entries', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ apply, confirm: typed }),
+      body: JSON.stringify({ apply, confirm: typed, source }),
     });
     const d = await r.json();
     setBusy(false);
@@ -367,14 +369,19 @@ function SyncCard() {
   const changes = res ? res.statusChanges.length + res.newRows.length : 0;
   return (
     <div className="card">
-      <h3 className="h">Sync New Enteries into Master Sheet</h3>
+      <h3 className="h">Sync entries into Master Sheet</h3>
+      <div className="row" style={{ marginBottom: 8 }}>
+        <select value={source} onChange={(e) => { setSource(e.target.value); setRes(null); setTyped(''); }}>
+          {SOURCES.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </div>
       <p className="muted">Matches on Process ID. Updates Status Name where it changed, and adds Process IDs that are not in Master Sheet. Other Master Sheet cells are not changed. Check first. Nothing is written until you type APPLY.</p>
       <div className="row">
         <button className="ghost" disabled={busy} onClick={() => run(false)}>{busy ? 'Checking…' : 'Check only'}</button>
       </div>
       {res && (
         <div style={{ marginTop: 12 }}>
-          <div>Master Sheet rows: {res.masterRows} · New Enteries rows: {res.newTabRows}</div>
+          <div>Master Sheet rows: {res.masterRows} · {res.source} rows: {res.newTabRows}</div>
           <div><b>Status changes:</b> {res.statusChanges.length}</div>
           <div><b>New Process IDs to add:</b> {res.newRows.length}</div>
           <div><b>Already in Master Sheet, no change:</b> {res.unchanged}</div>
