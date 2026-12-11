@@ -20,6 +20,7 @@ export async function POST(req) {
       source: tab,
       masterRows: plan.masterRows,
       unchanged: plan.unchanged,
+      doneSkipped: plan.doneSkipped,
       newTabRows: plan.newTabRows,
       statusChanges: plan.statusChanges,
       newRows: plan.newRows.map((r) => r.values),
