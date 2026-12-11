@@ -21,6 +21,7 @@ export async function POST(req) {
       masterRows: plan.masterRows,
       unchanged: plan.unchanged,
       doneSkipped: plan.doneSkipped,
+      doneToMark: plan.doneToMark,
       newTabRows: plan.newTabRows,
       statusChanges: plan.statusChanges,
       newRows: plan.newRows.map((r) => r.values),

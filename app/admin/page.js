@@ -395,7 +395,7 @@ function SyncCard() {
           <div><b>Status changes:</b> {res.statusChanges.length}</div>
           <div><b>New Process IDs to add:</b> {res.newRows.length}</div>
           <div><b>Already in Master Sheet, no change:</b> {res.unchanged}</div>
-          <div><b>Skipped, already done (پروکلیمیشن):</b> {res.doneSkipped.length}</div>
+          <div><b>Already done (پروکلیمیشن):</b> {res.doneSkipped.length} · go to the Done folder: {res.doneToMark.length} · not in Master Sheet, not imported: {res.doneSkipped.length - res.doneToMark.length}</div>
           <div><b>Duplicates:</b> {res.dupNew.length} inside New Enteries, {res.dupMaster.length} inside Master Sheet</div>
           {res.statusChanges.slice(0, 30).map((c) => (
             <div key={c.pid} dir="auto" className="muted" style={{ fontSize: 13 }}>{c.pid}: {c.from || '(blank)'} → {c.to}</div>
