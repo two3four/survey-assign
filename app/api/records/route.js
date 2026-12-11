@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
-import { getMaster, getAssignments, getComments, getSubmissions } from '@/lib/sheets';
+import { getMaster, getAssignments, getComments, getSubmissions, getDoneSet } from '@/lib/sheets';
 import { norm } from '@/lib/normalize';
 import { PENDING_STATUS } from '@/lib/config';
 import { isNotEligible } from '@/lib/eligibility';
@@ -13,8 +13,8 @@ export async function GET(req) {
   if (!me) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
   const scope = new URL(req.url).searchParams.get('status') || 'pending';
-  const [master, assigns, staff, comments, subs] = await Promise.all([
-    getMaster(), getAssignments(), listStaffUsernames(), getComments(), getSubmissions(),
+  const [master, assigns, staff, comments, subs, doneSet] = await Promise.all([
+    getMaster(), getAssignments(), listStaffUsernames(), getComments(), getSubmissions(), getDoneSet(),
   ]);
   const historyById = new Map();
   subs
@@ -43,11 +43,13 @@ export async function GET(req) {
       comments: commentsById.get(pid) || [],
       history: historyById.get(pid) || [],
       notEligible: isNotEligible(r),
+      done: doneSet.get(pid) || null,
     };
   });
 
   if (me.role === 'staff') {
-    rows = rows.filter((r) => r.assignment && r.assignment.AssignedTo === me.username);
+    // Surveys in the Done folder are hidden from staff.
+    rows = rows.filter((r) => r.assignment && r.assignment.AssignedTo === me.username && !r.done);
   } else if (scope === 'pending') {
     // Admin and reviewer see the same rows as the admin Excel view.
     const target = norm(PENDING_STATUS);

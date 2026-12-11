@@ -150,6 +150,15 @@ function SurveyDetail({ rec, contacts, onClose, onReload, onGoReview, onHistory 
     ['Resubmits', String(Number(a.Resubmits || 0))],
   ];
 
+  async function toggleDone() {
+    await fetch('/api/done', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ processId: pid, done: !rec.done }),
+    });
+    onReload();
+  }
+
   async function sendComment() {
     setBusy(true);
     setErr('');
@@ -246,6 +255,7 @@ function SurveyDetail({ rec, contacts, onClose, onReload, onGoReview, onHistory 
 
         <div className="row" style={{ marginTop: 6 }}>
           <button className="ghost" onClick={() => onHistory(pid)}>All submissions ({(rec.history || []).length})</button>
+          <button className={rec.done ? 'ghost' : ''} onClick={toggleDone}>{rec.done ? 'Undo done (back to Surveys)' : 'Mark as done (Done folder)'}</button>
         </div>
 
         <details style={{ marginTop: 14 }}>
@@ -889,7 +899,7 @@ export default function Admin() {
   const [detailPid, setDetailPid] = useState(null);
   useEffect(() => { if (detailPid) markCommentsSeen(detailPid); }, [detailPid]);
   // Quick filters: Unmapped = Mouza Mapping value such as "Unmapped Mouza", Assigned = staff already assigned.
-  const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false });
+  const [quick, setQuick] = useState({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false, doneOnly: false });
   const [toast, setToast] = useState('');
 
   // Hidden columns are remembered in this browser until you show them again.
@@ -938,6 +948,8 @@ export default function Admin() {
     (quick.unmapped || !isMappingUnmapped(r)) &&
     (!quick.inProgressOnly || r.assignment?.Status === 'In progress') &&
     (!quick.notEligibleOnly || r.notEligible) &&
+    // Done surveys live in the Done folder, not in the main list.
+    (quick.doneOnly ? !!r.done : !r.done) &&
     (!q || JSON.stringify(r).includes(q)) &&
     Object.entries(colSel).every(([k, set]) => set.has(cellText(colByKey[k], r)))
   );
@@ -1175,6 +1187,9 @@ export default function Admin() {
               <button className={`chip ${quick.notEligibleOnly ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, notEligibleOnly: !p.notEligibleOnly }))}>
                 {quick.notEligibleOnly ? '✓' : '○'} Not eligible
               </button>
+              <button className={`chip ${quick.doneOnly ? 'on' : ''}`} onClick={() => setQuick((p) => ({ ...p, doneOnly: !p.doneOnly }))}>
+                {quick.doneOnly ? '✓' : '○'} Done folder
+              </button>
               <button className={`chip ${scope === 'pending' ? 'on' : ''}`} onClick={() => setScope((s) => (s === 'pending' ? 'all' : 'pending'))}>
                 {scope === 'pending' ? '✓' : '○'} Pending only
               </button>
@@ -1191,8 +1206,8 @@ export default function Admin() {
               <button className="chip only-desktop" onClick={(e) => openColumns(e.currentTarget)}>
                 Columns {shownCols.length}/{allCols.length} ▾
               </button>
-              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned || quick.inProgressOnly || quick.notEligibleOnly) && (
-                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false }); }}>
+              {(activeFilters > 0 || q || !quick.unmapped || !quick.assigned || quick.inProgressOnly || quick.notEligibleOnly || quick.doneOnly) && (
+                <button className="chip clear" onClick={() => { setColSel({}); setQ(''); setQuick({ unmapped: true, assigned: true, inProgressOnly: false, notEligibleOnly: false, doneOnly: false }); }}>
                   ✕ Clear filters
                 </button>
               )}
